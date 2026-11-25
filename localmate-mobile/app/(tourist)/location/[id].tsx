@@ -1,43 +1,65 @@
-import React, { useState, useEffect } from 'react';
-import { View, ScrollView, StyleSheet, Alert } from 'react-native';
-import { Text, Card, Button, ActivityIndicator, IconButton, Chip } from 'react-native-paper';
-import { useLocalSearchParams, router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Image, RefreshControl, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { Heart, MapPin, Star, User as UserIcon } from 'lucide-react-native';
 import { locationService } from '../../../services/location.service';
 import { guideService } from '../../../services/guide.service';
-import { Colors } from '../../../constants/colors';
+import { spacing, typography, useAppTheme, withAlpha } from '../../../lib/theme';
+import {
+  AnimatedEntry,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  GlassHeader,
+  IconTile,
+  PressableScale,
+  Screen,
+  SkeletonCard,
+  SkeletonListItem,
+} from '../../../components/ui';
 
 const FAVORITES_PLACES_KEY = '@localmate_fav_places';
 
 export default function LocationDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { palette, isDark } = useAppTheme();
   const [location, setLocation] = useState<any>(null);
   const [guides, setGuides] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
+  const scrollY = useSharedValue(0);
 
-  useEffect(() => {
-    if (id) {
-      loadLocationData();
-      checkFavorite();
-    }
-  }, [id]);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.set(event.contentOffset.y);
+    },
+  });
 
-  const loadLocationData = async () => {
+  const loadLocationData = useCallback(async () => {
+    if (!id) return;
     try {
-      const locData = await locationService.getById(id!);
+      const locData = await locationService.getById(id);
       setLocation(locData);
       const guidesData = await guideService.list({ city: locData?.city, limit: 5 });
       setGuides(guidesData.data || []);
+      setLoadError(false);
     } catch (err) {
       console.error(err);
+      setLoadError(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, [id]);
 
-  const checkFavorite = async () => {
+  const checkFavorite = useCallback(async () => {
+    if (!id) return;
     try {
       const favStr = await AsyncStorage.getItem(FAVORITES_PLACES_KEY);
       if (favStr) {
@@ -47,20 +69,29 @@ export default function LocationDetailScreen() {
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    Promise.resolve().then(() => {
+      void loadLocationData();
+      void checkFavorite();
+    });
+  }, [id, loadLocationData, checkFavorite]);
 
   const toggleFavorite = async () => {
+    if (!id) return;
     try {
       const favStr = await AsyncStorage.getItem(FAVORITES_PLACES_KEY);
       let favs: string[] = favStr ? JSON.parse(favStr) : [];
       if (isFavorite) {
-        favs = favs.filter(favId => favId !== id);
+        favs = favs.filter((favId) => favId !== id);
         setIsFavorite(false);
         Alert.alert('Removed', 'Removed place from your saved favorites.');
       } else {
         favs.push(id);
         setIsFavorite(true);
-        Alert.alert('Saved! ❤️', 'Place saved to your favorites.');
+        Alert.alert('Saved!', 'Place saved to your favorites.');
       }
       await AsyncStorage.setItem(FAVORITES_PLACES_KEY, JSON.stringify(favs));
     } catch (err) {
@@ -68,97 +99,215 @@ export default function LocationDetailScreen() {
     }
   };
 
-  if (loading) return <ActivityIndicator style={styles.loader} color={Colors.primary} />;
-  if (!location) return null;
-
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView>
-        <View style={styles.header}>
-          <IconButton icon="arrow-left" onPress={() => router.back()} />
-          <Text style={styles.headerTitle} numberOfLines={1}>{location.name}</Text>
-          <IconButton
-            icon={isFavorite ? 'heart' : 'heart-outline'}
-            iconColor={isFavorite ? '#F43F5E' : Colors.text}
-            size={24}
-            onPress={toggleFavorite}
+    <Screen
+      edges={['top', 'bottom', 'left', 'right']}
+      header={
+        <GlassHeader
+          onBack={() => router.back()}
+          title={location?.name || 'Destination'}
+          scrollY={scrollY}
+          transparentInitially={Boolean(location)}
+          rightSlot={
+            <PressableScale
+              onPress={toggleFavorite}
+              haptic="selection"
+              accessibilityLabel={isFavorite ? 'Remove favorite' : 'Add favorite'}
+              className="h-10 w-10 items-center justify-center rounded-full"
+              style={{
+                backgroundColor: palette.surfaceRaised,
+                borderWidth: 1,
+                borderColor: palette.border,
+              }}
+            >
+              <Heart
+                size={20}
+                color={isFavorite ? palette.danger : palette.foreground}
+                fill={isFavorite ? palette.danger : 'transparent'}
+                strokeWidth={2}
+              />
+            </PressableScale>
+          }
+        />
+      }
+    >
+      {loading ? (
+        <View className="px-screen-x pt-4 gap-4">
+          <SkeletonCard height={260} />
+          <SkeletonListItem />
+          <SkeletonListItem />
+        </View>
+      ) : loadError || !location ? (
+        <View className="flex-1 justify-center px-screen-x">
+          <EmptyState
+            variant="error"
+            title="Could not load destination"
+            description="Unable to fetch place details right now."
+            actionLabel="Retry"
+            onActionPress={() => {
+              setLoading(true);
+              void loadLocationData();
+            }}
           />
         </View>
+      ) : (
+        <Animated.ScrollView
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void loadLocationData();
+              }}
+              tintColor={palette.primaryRole}
+              colors={[palette.primaryRole]}
+            />
+          }
+          contentContainerStyle={{
+            paddingHorizontal: spacing.screenX,
+            paddingTop: spacing.md,
+            paddingBottom: spacing.xl,
+          }}
+        >
+          <AnimatedEntry index={0}>
+            <Card variant="raised" padding="none">
+              <View className="relative">
+                <Image
+                  source={{
+                    uri:
+                      location.images?.[0] ||
+                      `https://picsum.photos/600/340?random=${location._id}`,
+                  }}
+                  className="h-[220px] w-full"
+                  resizeMode="cover"
+                />
+                <View
+                  className="absolute right-3 bottom-3 flex-row items-center gap-1 rounded-full px-3 py-1"
+                  style={{
+                    backgroundColor: withAlpha(palette.neutral[950], isDark ? 0.78 : 0.68),
+                  }}
+                >
+                  <Star
+                    size={14}
+                    color={palette.accent[400]}
+                    fill={palette.accent[400]}
+                    strokeWidth={2}
+                  />
+                  <Text
+                    style={[
+                      typography.callout,
+                      typography.numeric,
+                      { color: palette.onHero },
+                    ]}
+                  >
+                    {location.ratingAvg?.toFixed(1) || '5.0'}
+                  </Text>
+                </View>
+              </View>
 
-        <Card style={styles.mainCard}>
-          <Card.Cover
-            source={{ uri: location.images?.[0] || 'https://picsum.photos/600/300?random=' + location._id }}
-            style={styles.cover}
-          />
-          <Card.Content style={styles.content}>
-            <Text style={styles.name}>{location.name}</Text>
-            <Text style={styles.city}>📍 {location.city} · {location.category}</Text>
-            <View style={styles.metaRow}>
-              <Text style={styles.rating}>⭐ {location.ratingAvg?.toFixed(1) || '5.0'}</Text>
-              <Chip style={styles.priceChip}>{location.priceRange || 'Free Entry'}</Chip>
-            </View>
-            <Text style={styles.sectionHeading}>About this Place</Text>
-            <Text style={styles.description}>{location.description || 'Explore this amazing destination with top-rated local guides.'}</Text>
-          </Card.Content>
-        </Card>
+              <View className="p-5 gap-3">
+                <View className="flex-row items-start justify-between gap-2">
+                  <View className="flex-1">
+                    <Text style={[typography.title1, { color: palette.foreground }]}>
+                      {location.name}
+                    </Text>
+                    <View className="mt-1.5 flex-row items-center gap-1.5">
+                      <MapPin size={14} color={palette.primaryRole} strokeWidth={2} />
+                      <Text className="text-callout text-muted-foreground">
+                        {location.city} · {location.category}
+                      </Text>
+                    </View>
+                  </View>
+                  <Badge label={location.priceRange || 'Free Entry'} tone="primary" size="md" />
+                </View>
 
-        <View style={styles.guidesSection}>
-          <Text style={styles.sectionHeading}>Local Guides in {location.city}</Text>
-          {guides.length === 0 ? (
-            <Card style={styles.emptyCard}>
-              <Card.Content>
-                <Text style={styles.emptyText}>No local guides found for this city yet.</Text>
-              </Card.Content>
+                <Divider />
+
+                <View>
+                  <Text style={[typography.headline, { color: palette.foreground }]}>
+                    About this Place
+                  </Text>
+                  <Text
+                    className="mt-1.5"
+                    style={[typography.body, { color: palette.mutedForeground }]}
+                  >
+                    {location.description ||
+                      'Explore this amazing destination with top-rated local guides.'}
+                  </Text>
+                </View>
+              </View>
             </Card>
-          ) : (
-            guides.map(guide => (
-              <Card
-                key={guide._id}
-                style={styles.guideCard}
-                onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}
-              >
-                <Card.Title
-                  title={guide.userId?.fullName || 'Local Guide'}
-                  subtitle={`⭐ ${guide.ratingAvg?.toFixed(1) || '5.0'} · $${guide.hourlyRate}/hr`}
-                  right={() => (
-                    <Button
-                      mode="contained"
-                      buttonColor={Colors.primary}
-                      compact
-                      onPress={() => router.push(`/(tourist)/booking/create?guideId=${guide._id}`)}
-                      style={styles.bookBtn}
-                    >
-                      Book Tour
-                    </Button>
-                  )}
+          </AnimatedEntry>
+
+          <AnimatedEntry index={1} className="mt-section-gap">
+            <Text className="mb-3" style={[typography.headline, { color: palette.foreground }]}>
+              Local Guides in {location.city}
+            </Text>
+
+            {guides.length === 0 ? (
+              <Card variant="raised" padding="none">
+                <EmptyState
+                  icon={UserIcon}
+                  title="No guides yet"
+                  description="No local guides found for this city yet."
                 />
               </Card>
-            ))
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+            ) : (
+              <Card variant="raised" padding="none">
+                {guides.map((guide, idx) => (
+                  <View key={guide._id}>
+                    <PressableScale
+                      onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}
+                      scaleTo={0.985}
+                      haptic="light"
+                      className="flex-row items-center justify-between gap-3 p-4"
+                    >
+                      <IconTile icon={UserIcon} tone="primary" size="md" shape="round" />
+                      <View className="flex-1">
+                        <Text
+                          numberOfLines={1}
+                          style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+                        >
+                          {guide.userId?.fullName || 'Local Guide'}
+                        </Text>
+                        <View className="mt-0.5 flex-row items-center gap-1.5">
+                          <Star
+                            size={12}
+                            color={palette.accentRole}
+                            fill={palette.accentRole}
+                            strokeWidth={2}
+                          />
+                          <Text
+                            style={[
+                              typography.caption,
+                              typography.numeric,
+                              { color: palette.mutedForeground },
+                            ]}
+                          >
+                            {guide.ratingAvg?.toFixed(1) || '5.0'} · ${guide.hourlyRate}/hr
+                          </Text>
+                        </View>
+                      </View>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        fullWidth={false}
+                        onPress={() => router.push(`/(tourist)/booking/create?guideId=${guide._id}`)}
+                      >
+                        Book Tour
+                      </Button>
+                    </PressableScale>
+                    {idx < guides.length - 1 ? <Divider inset /> : null}
+                  </View>
+                ))}
+              </Card>
+            )}
+          </AnimatedEntry>
+        </Animated.ScrollView>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  loader: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border, paddingRight: 8 },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', flex: 1, color: Colors.text },
-  mainCard: { margin: 16, backgroundColor: Colors.card },
-  cover: { height: 200 },
-  content: { paddingTop: 16 },
-  name: { fontSize: 22, fontWeight: 'bold', color: Colors.text },
-  city: { color: Colors.textSecondary, marginVertical: 4 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 8 },
-  rating: { fontSize: 16, fontWeight: 'bold', color: Colors.accent },
-  priceChip: { backgroundColor: Colors.grayLight },
-  sectionHeading: { fontSize: 16, fontWeight: 'bold', marginTop: 12, marginBottom: 8, color: Colors.text },
-  description: { color: Colors.textSecondary, lineHeight: 22 },
-  guidesSection: { paddingHorizontal: 16, marginBottom: 24 },
-  emptyCard: { marginTop: 8, backgroundColor: Colors.card },
-  emptyText: { textAlign: 'center', color: Colors.textSecondary },
-  guideCard: { marginBottom: 8, backgroundColor: Colors.card },
-  bookBtn: { marginRight: 16, borderRadius: 6 }
-});

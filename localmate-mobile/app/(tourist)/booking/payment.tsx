@@ -1,46 +1,85 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Alert, ScrollView } from 'react-native';
-import { Text, Button, Card, ActivityIndicator, Divider } from 'react-native-paper';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useStripe } from '@stripe/stripe-react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ShieldCheck } from 'lucide-react-native';
 import { paymentService } from '../../../services/payment.service';
 import { bookingService } from '../../../services/booking.service';
-import { Colors } from '../../../constants/colors';
+import { typography, useAppTheme, withAlpha } from '../../../lib/theme';
+import {
+  AnimatedEntry,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  GlassHeader,
+  IconTile,
+  Screen,
+  SkeletonCard,
+  SkeletonListItem,
+} from '../../../components/ui';
 
 export default function PaymentScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const { palette, isDark } = useAppTheme();
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [paying, setPaying] = useState(false);
   const [clientSecret, setClientSecret] = useState<string>('');
 
-  useEffect(() => {
-    if (bookingId) loadBookingAndSetup();
-  }, [bookingId]);
-
-  const loadBookingAndSetup = async () => {
+  const loadBookingAndSetup = useCallback(async () => {
+    if (!bookingId) return;
     try {
       const [bookingData, checkoutData] = await Promise.all([
         bookingService.getById(bookingId),
-        paymentService.createCheckout(bookingId)
+        paymentService.createCheckout(bookingId),
       ]);
       setBooking(bookingData);
       setClientSecret(checkoutData?.clientSecret || '');
+      setLoadError(false);
 
       if (checkoutData?.clientSecret && !checkoutData.clientSecret.startsWith('mock_')) {
         await initPaymentSheet({
           merchantDisplayName: 'LocalMate',
           paymentIntentClientSecret: checkoutData.clientSecret,
           defaultBillingDetails: { name: bookingData.touristId?.fullName || '' },
-          appearance: { colors: { primary: Colors.primary } }
+          appearance: { colors: { primary: palette.primaryRole } },
         });
       }
     } catch (err: any) {
       console.warn('Payment setup note:', err.message);
+      setLoadError(true);
     } finally {
       setLoading(false);
+    }
+  }, [bookingId, initPaymentSheet, palette.primaryRole]);
+
+  useEffect(() => {
+    if (bookingId) {
+      Promise.resolve().then(() => void loadBookingAndSetup());
+    }
+  }, [bookingId, loadBookingAndSetup]);
+
+  const processDirectConfirmation = async () => {
+    try {
+      await paymentService.confirmPayment(bookingId, clientSecret);
+      Alert.alert(
+        'Payment Successful',
+        'Your booking is confirmed! Payment is safely held in escrow until tour completion.',
+        [
+          {
+            text: 'View Tour Details',
+            onPress: () => router.replace('/(tourist)/history' as any),
+          },
+        ],
+      );
+    } catch (e: any) {
+      Alert.alert('Payment Error', e.message || 'Confirmation failed');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -51,10 +90,14 @@ export default function PaymentScreen() {
         const { error } = await presentPaymentSheet();
         if (error) {
           if (error.code !== 'Canceled') {
-            Alert.alert('Stripe Notice', `${error.message}. Would you like to proceed with Demo Escrow Payment?`, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Demo Pay', onPress: processDirectConfirmation }
-            ]);
+            Alert.alert(
+              'Stripe Notice',
+              `${error.message}. Would you like to proceed with Demo Escrow Payment?`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Demo Pay', onPress: processDirectConfirmation },
+              ],
+            );
           }
           setPaying(false);
           return;
@@ -68,124 +111,170 @@ export default function PaymentScreen() {
     }
   };
 
-  const processDirectConfirmation = async () => {
-    try {
-      await paymentService.confirmPayment(bookingId, clientSecret);
-      Alert.alert('🎉 Payment Successful', 'Your booking is confirmed! Payment is safely held in escrow until tour completion.', [
-        {
-          text: 'View Tour Details',
-          onPress: () => router.replace(`/(tourist)/history` as any)
-        }
-      ]);
-    } catch (e: any) {
-      Alert.alert('Payment Error', e.message || 'Confirmation failed');
-    } finally {
-      setPaying(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={styles.loadingText}>Initializing secure checkout...</Text>
-      </View>
-    );
-  }
-
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Button icon="arrow-left" onPress={() => router.back()} textColor={Colors.text}>
-          Back
-        </Button>
-        <Text style={styles.title}>Checkout & Escrow</Text>
-      </View>
+    <Screen
+      scroll
+      edges={['top', 'bottom', 'left', 'right']}
+      header={<GlassHeader onBack={() => router.back()} title="Checkout & Escrow" />}
+      footer={
+        !loading && booking ? (
+          <View
+            className="px-screen-x py-3.5"
+            style={{
+              backgroundColor: palette.surface,
+              borderTopWidth: 1,
+              borderTopColor: palette.border,
+            }}
+          >
+            <Button
+              variant="primary"
+              size="lg"
+              leftIcon={ShieldCheck}
+              loading={paying}
+              disabled={paying}
+              onPress={handlePay}
+            >
+              {`Pay $${booking.totalAmount?.toFixed(2)} & Confirm Tour`}
+            </Button>
+          </View>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <View className="px-screen-x pt-4 gap-4">
+          <SkeletonCard height={220} />
+          <SkeletonListItem />
+        </View>
+      ) : loadError && !booking ? (
+        <View className="flex-1 justify-center px-screen-x">
+          <EmptyState
+            variant="error"
+            title="Could not initialize checkout"
+            description="Please verify your booking and try again."
+            actionLabel="Retry"
+            onActionPress={() => {
+              setLoading(true);
+              void loadBookingAndSetup();
+            }}
+          />
+        </View>
+      ) : (
+        <View className="px-screen-x pt-4 pb-6 gap-4">
+          <AnimatedEntry index={0}>
+            <Card variant="raised" padding="lg" className="gap-3">
+              <View className="flex-row items-center justify-between">
+                <Text style={[typography.headline, { color: palette.foreground }]}>
+                  Booking Summary
+                </Text>
+                <Badge
+                  label={`#${booking?._id?.slice(-6).toUpperCase() || 'BOOKING'}`}
+                  tone="primary"
+                  size="sm"
+                />
+              </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Card style={styles.card}>
-          <Card.Title title="Booking Summary" subtitle={`Reference #${booking?._id?.slice(-6).toUpperCase()}`} />
-          <Card.Content>
-            <View style={styles.row}>
-              <Text style={styles.label}>Guide</Text>
-              <Text style={styles.val}>{booking?.guideId?.userId?.fullName || 'Local Guide'}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>Destination</Text>
-              <Text style={styles.val}>{booking?.locationId?.name || 'Custom Tour'}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>Date</Text>
-              <Text style={styles.val}>
-                {booking?.bookingDate ? new Date(booking.bookingDate).toLocaleDateString() : ''}
-              </Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>Time Window</Text>
-              <Text style={styles.val}>{booking?.startTime} - {booking?.endTime}</Text>
-            </View>
+              <Divider />
 
-            <Divider style={{ marginVertical: 12 }} />
+              <View className="gap-2.5">
+                {[
+                  { label: 'Guide', value: booking?.guideId?.userId?.fullName || 'Local Guide' },
+                  { label: 'Destination', value: booking?.locationId?.name || 'Custom Tour' },
+                  {
+                    label: 'Date',
+                    value: booking?.bookingDate
+                      ? new Date(booking.bookingDate).toLocaleDateString()
+                      : '',
+                  },
+                  {
+                    label: 'Time Window',
+                    value: `${booking?.startTime || ''} - ${booking?.endTime || ''}`,
+                  },
+                ].map((row) => (
+                  <View key={row.label} className="flex-row items-center justify-between gap-4">
+                    <Text className="text-callout text-muted-foreground">{row.label}</Text>
+                    <Text
+                      className="text-callout font-semibold text-foreground"
+                      style={typography.numeric}
+                    >
+                      {row.value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
 
-            <View style={styles.row}>
-              <Text style={styles.label}>Guide Fee</Text>
-              <Text style={styles.val}>${booking?.basePrice?.toFixed(2)}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>Platform Service Fee (15%)</Text>
-              <Text style={styles.val}>${booking?.platformFee?.toFixed(2)}</Text>
-            </View>
-            <View style={[styles.row, styles.totalRow]}>
-              <Text style={styles.totalLabel}>Total Escrow Payment</Text>
-              <Text style={styles.totalAmount}>${booking?.totalAmount?.toFixed(2)}</Text>
-            </View>
-          </Card.Content>
-        </Card>
+              <Divider />
 
-        <Card style={[styles.card, styles.infoCard]}>
-          <Card.Content>
-            <Text style={styles.infoTitle}>🛡️ Buyer Protection & Escrow Guarantee</Text>
-            <Text style={styles.infoText}>
-              Your funds are held securely in LocalMate Escrow and will only be released to your Guide 48 hours after the tour is completed. Free cancellation is supported up to 24h in advance.
-            </Text>
-          </Card.Content>
-        </Card>
-      </ScrollView>
+              <View className="gap-2">
+                <View className="flex-row justify-between">
+                  <Text className="text-callout text-muted-foreground">Guide Fee</Text>
+                  <Text
+                    style={[
+                      typography.callout,
+                      typography.numeric,
+                      { color: palette.foreground },
+                    ]}
+                  >
+                    ${booking?.basePrice?.toFixed(2)}
+                  </Text>
+                </View>
+                <View className="flex-row justify-between">
+                  <Text className="text-callout text-muted-foreground">
+                    Platform Service Fee (15%)
+                  </Text>
+                  <Text
+                    style={[
+                      typography.callout,
+                      typography.numeric,
+                      { color: palette.foreground },
+                    ]}
+                  >
+                    ${booking?.platformFee?.toFixed(2)}
+                  </Text>
+                </View>
+                <View className="mt-1 flex-row items-center justify-between pt-2">
+                  <Text style={[typography.headline, { color: palette.foreground }]}>
+                    Total Escrow Payment
+                  </Text>
+                  <Text
+                    style={[
+                      typography.title1,
+                      typography.numericLarge,
+                      { color: palette.primaryRole },
+                    ]}
+                  >
+                    ${booking?.totalAmount?.toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+            </Card>
+          </AnimatedEntry>
 
-      <View style={styles.footer}>
-        <Button
-          mode="contained"
-          onPress={handlePay}
-          loading={paying}
-          disabled={paying}
-          style={styles.payBtn}
-          buttonColor={Colors.primary}
-          icon="shield-check"
-        >
-          Pay ${booking?.totalAmount?.toFixed(2)} & Confirm Tour
-        </Button>
-      </View>
-    </SafeAreaView>
+          <AnimatedEntry index={1}>
+            <Card
+              variant="flat"
+              padding="lg"
+              style={{
+                backgroundColor: withAlpha(palette.success, isDark ? 0.14 : 0.08),
+                borderColor: withAlpha(palette.success, 0.25),
+              }}
+            >
+              <View className="flex-row items-start gap-3">
+                <IconTile icon={ShieldCheck} tone="success" size="md" />
+                <View className="flex-1">
+                  <Text style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}>
+                    Buyer Protection & Escrow Guarantee
+                  </Text>
+                  <Text className="mt-1 text-caption leading-5 text-muted-foreground">
+                    Your funds are held securely in LocalMate Escrow and will only be released to
+                    your Guide 48 hours after the tour is completed. Free cancellation is supported
+                    up to 24h in advance.
+                  </Text>
+                </View>
+              </View>
+            </Card>
+          </AnimatedEntry>
+        </View>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 16, color: Colors.textSecondary },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: Colors.border, backgroundColor: Colors.surface },
-  title: { fontSize: 18, fontWeight: 'bold', marginLeft: 8 },
-  scrollContent: { padding: 16 },
-  card: { marginBottom: 16, backgroundColor: Colors.surface, borderRadius: 12 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
-  label: { color: Colors.textSecondary, fontSize: 13 },
-  val: { fontWeight: '600', fontSize: 13 },
-  totalRow: { marginTop: 8, paddingTop: 8 },
-  totalLabel: { fontSize: 15, fontWeight: 'bold', color: Colors.text },
-  totalAmount: { fontSize: 18, fontWeight: 'bold', color: Colors.primary },
-  infoCard: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', borderWidth: 1 },
-  infoTitle: { fontWeight: 'bold', color: '#166534', marginBottom: 4 },
-  infoText: { fontSize: 12, color: '#15803D', lineHeight: 18 },
-  footer: { padding: 16, backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border },
-  payBtn: { borderRadius: 10, paddingVertical: 4 }
-});

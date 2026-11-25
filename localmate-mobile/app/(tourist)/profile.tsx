@@ -1,29 +1,52 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Alert, ScrollView } from 'react-native';
-import { Text, List, Divider, Button, Avatar, Chip, Portal, Dialog, TextInput } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useRef, useState } from 'react';
+import { Alert, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+import {
+  Calendar,
+  Flag,
+  Globe,
+  Headphones,
+  Heart,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  User as UserIcon,
+  UserPen,
+} from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { Colors } from '../../constants/colors';
+import { typography, useAppTheme } from '../../lib/theme';
+import {
+  AnimatedEntry,
+  AppBottomSheet,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  GlassHeader,
+  Input,
+  ListItem,
+  Screen,
+} from '../../components/ui';
 
 export default function ProfileScreen() {
   const { user, logout, updateUser } = useAuth();
   const { language, setLanguage, t } = useLanguage();
+  const { palette, isDark, toggleColorScheme } = useAppTheme();
 
-  // Modals state
-  const [editVisible, setEditVisible] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [nationality, setNationality] = useState(user?.nationality || '');
   const [saving, setSaving] = useState(false);
 
-  const [supportVisible, setSupportVisible] = useState(false);
-  const [termsVisible, setTermsVisible] = useState(false);
+  const editSheetRef = useRef<BottomSheetModal>(null);
+  const supportSheetRef = useRef<BottomSheetModal>(null);
+  const termsSheetRef = useRef<BottomSheetModal>(null);
 
   const handleLogout = () => {
     Alert.alert(t('signOut'), 'Are you sure you want to sign out?', [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('signOut'), style: 'destructive', onPress: logout }
+      { text: t('signOut'), style: 'destructive', onPress: logout },
     ]);
   };
 
@@ -34,7 +57,7 @@ export default function ProfileScreen() {
         updateUser({ fullName, nationality });
       }
       Alert.alert('Success', 'Profile updated successfully!');
-      setEditVisible(false);
+      editSheetRef.current?.dismiss();
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to update profile');
     } finally {
@@ -42,155 +65,223 @@ export default function ProfileScreen() {
     }
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView>
-        <View style={styles.header}>
-          <Avatar.Text size={64} label={user?.fullName?.[0] || 'U'} style={styles.avatar} />
-          <Text style={styles.name}>{user?.fullName}</Text>
-          <Text style={styles.email}>{user?.email}</Text>
-          {user?.nationality && <Text style={styles.nationality}>🌍 {user.nationality}</Text>}
-        </View>
+  const openEditProfile = () => {
+    setFullName(user?.fullName || '');
+    setNationality(user?.nationality || '');
+    editSheetRef.current?.present();
+  };
 
-        {/* Language Selection Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>🌐 {t('appLanguage')}</Text>
-          <View style={styles.langRow}>
-            <Chip
-              selected={language === 'vi'}
-              onPress={() => setLanguage('vi')}
-              style={styles.langChip}
-              selectedColor={Colors.primary}
+  return (
+    <Screen
+      scroll
+      hasTabBar
+      header={<GlassHeader title={t('profileTitle')} />}
+    >
+      <View className="px-screen-x pt-4 gap-5">
+        {/* Profile Header Card */}
+        <AnimatedEntry index={0}>
+          <Card variant="raised" padding="lg" className="items-center">
+            <View
+              className="mb-3 h-20 w-20 items-center justify-center rounded-full"
+              style={{ backgroundColor: palette.primaryRole }}
             >
-              🇻🇳 Tiếng Việt
-            </Chip>
-            <Chip
-              selected={language === 'en'}
-              onPress={() => setLanguage('en')}
-              style={styles.langChip}
-              selectedColor={Colors.primary}
-            >
-              🇬🇧 English
-            </Chip>
+              <Text style={[typography.display, { color: palette.primaryForeground }]}>
+                {user?.fullName?.[0] || 'U'}
+              </Text>
+            </View>
+            <Text style={[typography.title2, { color: palette.foreground }]}>
+              {user?.fullName}
+            </Text>
+            <Text className="mt-0.5 text-callout text-muted-foreground">{user?.email}</Text>
+            {user?.nationality ? (
+              <View className="mt-3">
+                <Badge label={user.nationality} tone="primary" icon={Globe} size="md" />
+              </View>
+            ) : null}
+          </Card>
+        </AnimatedEntry>
+
+        {/* Preferences Card */}
+        <AnimatedEntry index={1}>
+          <Card variant="raised" padding="none">
+            <View className="px-4 pt-4 pb-3 gap-2.5">
+              <View className="flex-row items-center gap-2">
+                <Globe size={16} color={palette.primaryRole} strokeWidth={2} />
+                <Text style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}>
+                  {t('appLanguage')}
+                </Text>
+              </View>
+              <View className="flex-row gap-2">
+                <Badge
+                  label="Tiếng Việt"
+                  selected={language === 'vi'}
+                  onPress={() => void setLanguage('vi')}
+                  size="md"
+                />
+                <Badge
+                  label="English"
+                  selected={language === 'en'}
+                  onPress={() => void setLanguage('en')}
+                  size="md"
+                />
+              </View>
+            </View>
+            <Divider inset />
+            <ListItem
+              title="Dark Mode"
+              subtitle={isDark ? 'Deep moss dark appearance' : 'Warm stone light appearance'}
+              icon={Moon}
+              iconTone="accent"
+              rightSlot={
+                <Switch
+                  value={isDark}
+                  onValueChange={toggleColorScheme}
+                  trackColor={{ false: palette.neutral[300], true: palette.primaryRole }}
+                />
+              }
+            />
+          </Card>
+        </AnimatedEntry>
+
+        {/* Account Actions Card */}
+        <AnimatedEntry index={2}>
+          <Card variant="raised" padding="none">
+            <ListItem
+              title={t('editProfile')}
+              icon={UserPen}
+              iconTone="primary"
+              showChevron
+              onPress={openEditProfile}
+            />
+            <Divider inset />
+            <ListItem
+              title={t('myBookings')}
+              icon={Calendar}
+              iconTone="info"
+              showChevron
+              onPress={() => router.push('/(tourist)/history')}
+            />
+            <Divider inset />
+            <ListItem
+              title={t('savedFavorites')}
+              icon={Heart}
+              iconTone="accent"
+              showChevron
+              onPress={() => router.push('/(tourist)/favorites')}
+            />
+            <Divider inset />
+            <ListItem
+              title={t('helpSupport')}
+              icon={Headphones}
+              iconTone="success"
+              showChevron
+              onPress={() => supportSheetRef.current?.present()}
+            />
+            <Divider inset />
+            <ListItem
+              title={t('termsPrivacy')}
+              icon={ShieldCheck}
+              iconTone="neutral"
+              showChevron
+              onPress={() => termsSheetRef.current?.present()}
+            />
+          </Card>
+        </AnimatedEntry>
+
+        {/* Danger Zone */}
+        <AnimatedEntry index={3}>
+          <Card variant="raised" padding="none">
+            <ListItem
+              title={t('signOut')}
+              icon={LogOut}
+              danger
+              showChevron
+              onPress={handleLogout}
+            />
+          </Card>
+        </AnimatedEntry>
+      </View>
+
+      {/* Edit Profile Sheet */}
+      <AppBottomSheet
+        ref={editSheetRef}
+        title="Edit Profile Information"
+        snapPoints={['48%']}
+      >
+        <View className="gap-3.5 pt-2">
+          <Input
+            label="Full Name"
+            value={fullName}
+            onChangeText={setFullName}
+            leftIcon={UserIcon}
+          />
+          <Input
+            label="Nationality (e.g. USA, Vietnam, France)"
+            value={nationality}
+            onChangeText={setNationality}
+            leftIcon={Flag}
+          />
+          <View className="flex-row gap-3 pt-1">
+            <View className="flex-1">
+              <Button variant="secondary" size="md" onPress={() => editSheetRef.current?.dismiss()}>
+                {t('cancel')}
+              </Button>
+            </View>
+            <View className="flex-1">
+              <Button
+                variant="primary"
+                size="md"
+                loading={saving}
+                disabled={saving}
+                onPress={handleSaveProfile}
+              >
+                {t('save')}
+              </Button>
+            </View>
           </View>
         </View>
+      </AppBottomSheet>
 
-        <View style={styles.menu}>
-          <List.Item
-            title={t('editProfile')}
-            onPress={() => { setFullName(user?.fullName || ''); setNationality(user?.nationality || ''); setEditVisible(true); }}
-            left={p => <List.Icon {...p} icon="account-edit" />}
-            right={p => <List.Icon {...p} icon="chevron-right" />}
-          />
-          <Divider />
-          <List.Item
-            title={t('myBookings')}
-            onPress={() => router.push('/(tourist)/history')}
-            left={p => <List.Icon {...p} icon="calendar" />}
-            right={p => <List.Icon {...p} icon="chevron-right" />}
-          />
-          <Divider />
-          <List.Item
-            title={t('savedFavorites')}
-            onPress={() => router.push('/(tourist)/favorites')}
-            left={p => <List.Icon {...p} icon="heart" />}
-            right={p => <List.Icon {...p} icon="chevron-right" />}
-          />
-          <Divider />
-          <List.Item
-            title={t('helpSupport')}
-            onPress={() => setSupportVisible(true)}
-            left={p => <List.Icon {...p} icon="help-circle" />}
-            right={p => <List.Icon {...p} icon="chevron-right" />}
-          />
-          <Divider />
-          <List.Item
-            title={t('termsPrivacy')}
-            onPress={() => setTermsVisible(true)}
-            left={p => <List.Icon {...p} icon="shield-check" />}
-            right={p => <List.Icon {...p} icon="chevron-right" />}
-          />
+      {/* Support Sheet */}
+      <AppBottomSheet
+        ref={supportSheetRef}
+        title="Customer Support & Help"
+        snapPoints={['42%']}
+      >
+        <View className="gap-3 pt-2">
+          <Card variant="flat" padding="md" className="gap-1.5">
+            <Text style={[typography.headline, { color: palette.foreground, fontSize: 15 }]}>
+              Hotline: 1900-LOCALMATE (24/7)
+            </Text>
+            <Text className="text-callout text-muted-foreground">Email: support@localmate.com</Text>
+          </Card>
+          <Text style={[typography.body, { color: palette.mutedForeground }]}>
+            Need help booking a tour or communicating with your guide? Our support team is available
+            24/7 to assist you.
+          </Text>
+          <Button variant="secondary" size="md" onPress={() => supportSheetRef.current?.dismiss()}>
+            Close
+          </Button>
         </View>
+      </AppBottomSheet>
 
-        <Button
-          mode="outlined"
-          onPress={handleLogout}
-          style={styles.logoutBtn}
-          textColor={Colors.error}
-          icon="logout"
-        >
-          {t('signOut')}
-        </Button>
-      </ScrollView>
-
-      {/* Edit Profile Dialog */}
-      <Portal>
-        <Dialog visible={editVisible} onDismiss={() => setEditVisible(false)}>
-          <Dialog.Title>Edit Profile Information</Dialog.Title>
-          <Dialog.Content>
-            <TextInput
-              label="Full Name"
-              value={fullName}
-              onChangeText={setFullName}
-              mode="outlined"
-              style={{ marginBottom: 12 }}
-            />
-            <TextInput
-              label="Nationality (e.g. USA, Vietnam, France)"
-              value={nationality}
-              onChangeText={setNationality}
-              mode="outlined"
-            />
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setEditVisible(false)}>Cancel</Button>
-            <Button mode="contained" buttonColor={Colors.primary} onPress={handleSaveProfile} loading={saving}>Save</Button>
-          </Dialog.Actions>
-        </Dialog>
-
-        {/* Help & Support Dialog */}
-        <Dialog visible={supportVisible} onDismiss={() => setSupportVisible(false)}>
-          <Dialog.Title>🎧 Customer Support & Help</Dialog.Title>
-          <Dialog.Content>
-            <Text style={{ marginBottom: 8, fontWeight: 'bold' }}>Hotline: 1900-LOCALMATE (24/7)</Text>
-            <Text style={{ marginBottom: 8 }}>Email: support@localmate.com</Text>
-            <Text style={{ color: Colors.textSecondary, lineHeight: 20 }}>
-              Need help booking a tour or communicating with your guide? Our support team is available 24/7 to assist you.
-            </Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setSupportVisible(false)}>Close</Button>
-          </Dialog.Actions>
-        </Dialog>
-
-        {/* Terms & Privacy Dialog */}
-        <Dialog visible={termsVisible} onDismiss={() => setTermsVisible(false)}>
-          <Dialog.Title>🛡️ Terms & Privacy Policy</Dialog.Title>
-          <Dialog.Content>
-            <Text style={{ color: Colors.textSecondary, lineHeight: 20 }}>
-              LocalMate is committed to protecting your privacy and security. All tour payments are securely encrypted via Stripe, and verified local guides undergo strict background checks.
-            </Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setTermsVisible(false)}>Close</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
-    </SafeAreaView>
+      {/* Terms Sheet */}
+      <AppBottomSheet
+        ref={termsSheetRef}
+        title="Terms & Privacy Policy"
+        snapPoints={['40%']}
+      >
+        <View className="gap-4 pt-2">
+          <Text style={[typography.body, { color: palette.mutedForeground }]}>
+            LocalMate is committed to protecting your privacy and security. All tour payments are
+            securely encrypted via Stripe, and verified local guides undergo strict background
+            checks.
+          </Text>
+          <Button variant="secondary" size="md" onPress={() => termsSheetRef.current?.dismiss()}>
+            Close
+          </Button>
+        </View>
+      </AppBottomSheet>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { alignItems: 'center', padding: 24, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  avatar: { backgroundColor: Colors.primary, marginBottom: 12 },
-  name: { fontSize: 20, fontWeight: 'bold', marginBottom: 4, color: Colors.text },
-  email: { fontSize: 14, color: Colors.textSecondary },
-  nationality: { fontSize: 14, color: Colors.textSecondary, marginTop: 4 },
-  section: { backgroundColor: Colors.surface, padding: 16, marginTop: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.border },
-  sectionTitle: { fontSize: 15, fontWeight: 'bold', color: Colors.text, marginBottom: 10 },
-  langRow: { flexDirection: 'row', gap: 10 },
-  langChip: { flex: 1, backgroundColor: Colors.grayLight, justifyContent: 'center' },
-  menu: { backgroundColor: Colors.surface, marginTop: 12 },
-  logoutBtn: { margin: 16, borderColor: Colors.error }
-});

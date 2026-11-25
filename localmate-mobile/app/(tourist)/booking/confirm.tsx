@@ -1,39 +1,92 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text, Button } from 'react-native-paper';
+import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import Animated, { ZoomIn } from 'react-native-reanimated';
-import { Colors } from '../../../constants/colors';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import { Calendar, CheckCircle2, Home, MessageSquare } from 'lucide-react-native';
+import { typography, useAppTheme, withAlpha } from '../../../lib/theme';
+import { useReduceMotion } from '../../../hooks/useReduceMotion';
+import { Badge, Button, IconTile, Screen } from '../../../components/ui';
 
 export default function BookingConfirmScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
+  const { palette, isDark } = useAppTheme();
+  const reduceMotion = useReduceMotion();
 
   return (
-    <View style={styles.container}>
-      <Animated.View entering={ZoomIn} style={styles.content}>
-        <Text style={styles.emoji}>🎉</Text>
-        <Text style={styles.title}>Booking Confirmed!</Text>
-        <Text style={styles.subtitle}>Your payment is secured. Waiting for guide confirmation.</Text>
-        <Text style={styles.bookingId}>Booking ID: #{bookingId?.slice(-6)}</Text>
+    <Screen edges={['top', 'bottom', 'left', 'right']}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          withAlpha(palette.success, isDark ? 0.18 : 0.1),
+          withAlpha(palette.background, 0),
+        ]}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 280 }}
+      />
 
-        <View style={styles.buttons}>
-          <Button mode="contained" onPress={() => router.push(`/(tourist)/chat/${bookingId}`)} style={styles.chatBtn} icon="message">Chat with Guide</Button>
-          <Button mode="outlined" onPress={() => router.replace('/(tourist)')} style={styles.homeBtn}>Go Home</Button>
-          <Button onPress={() => router.push('/(tourist)/history')}>View My Bookings</Button>
+      <View className="flex-1 items-center justify-center px-8">
+        <Animated.View
+          entering={reduceMotion ? FadeIn.duration(120) : ZoomIn.duration(320)}
+          className="items-center"
+        >
+          <IconTile
+            icon={CheckCircle2}
+            tone="success"
+            size="xl"
+            shape="round"
+            className="mb-6"
+          />
+          <Text className="text-center" style={[typography.title1, { color: palette.foreground }]}>
+            Booking Confirmed!
+          </Text>
+          <Text
+            className="mt-2.5 max-w-[300px] text-center"
+            style={[typography.body, { color: palette.mutedForeground }]}
+          >
+            Your payment is secured. Waiting for guide confirmation.
+          </Text>
+          <View className="mt-4">
+            <Badge
+              label={`Booking ID: #${bookingId?.slice(-6).toUpperCase() || 'NEW'}`}
+              tone="primary"
+              size="md"
+            />
+          </View>
+        </Animated.View>
+      </View>
+
+      <View className="px-screen-x pb-4 gap-3">
+        <Button
+          variant="primary"
+          size="lg"
+          leftIcon={MessageSquare}
+          onPress={() => router.push(`/(tourist)/chat/${bookingId}`)}
+        >
+          Chat with Guide
+        </Button>
+        <View className="flex-row gap-3">
+          <View className="flex-1">
+            <Button
+              variant="secondary"
+              size="md"
+              leftIcon={Home}
+              onPress={() => router.replace('/(tourist)')}
+            >
+              Go Home
+            </Button>
+          </View>
+          <View className="flex-1">
+            <Button
+              variant="ghost"
+              size="md"
+              leftIcon={Calendar}
+              onPress={() => router.push('/(tourist)/history')}
+            >
+              View Bookings
+            </Button>
+          </View>
         </View>
-      </Animated.View>
-    </View>
+      </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff', padding: 32 },
-  content: { alignItems: 'center' },
-  emoji: { fontSize: 80, marginBottom: 24 },
-  title: { fontSize: 28, fontWeight: 'bold', marginBottom: 12, textAlign: 'center' },
-  subtitle: { fontSize: 16, color: Colors.textSecondary, textAlign: 'center', lineHeight: 24, marginBottom: 16 },
-  bookingId: { fontSize: 14, color: Colors.textSecondary, marginBottom: 32 },
-  buttons: { width: '100%', gap: 12 },
-  chatBtn: { borderRadius: 8 },
-  homeBtn: { borderRadius: 8 }
-});
