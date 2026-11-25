@@ -1,50 +1,70 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text, Button, Card } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Clock, LogOut, ShieldCheck } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
-import { Colors } from '../../constants/colors';
+import { typography, useAppTheme, withAlpha } from '../../lib/theme';
+import { AnimatedEntry, Badge, Button, Card, IconTile, Screen } from '../../components/ui';
 
 export default function GuidePendingScreen() {
   const { logout } = useAuth();
+  const { palette, isDark } = useAppTheme();
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Card style={styles.card}>
-          <Card.Content style={styles.cardContent}>
-            <Text style={styles.icon}>⏳</Text>
-            <Text style={styles.title}>Account Pending Review</Text>
-            <Text style={styles.description}>
-              Thank you for registering as a LocalMate Guide! Your application is currently being reviewed by our team.
-            </Text>
-            <Text style={styles.subtext}>
-              This usually takes 24-48 hours. We will notify you once your account is verified and ready to accept bookings.
-            </Text>
-          </Card.Content>
-        </Card>
+    <Screen edges={['top', 'bottom', 'left', 'right']}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          withAlpha(palette.accentRole, isDark ? 0.16 : 0.08),
+          withAlpha(palette.background, 0),
+        ]}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 240 }}
+      />
 
+      <View className="flex-1 justify-center px-screen-x">
+        <AnimatedEntry index={0}>
+          <Card variant="raised" padding="lg" className="items-center gap-4">
+            <IconTile icon={Clock} tone="warning" size="xl" shape="round" />
+
+            <Badge label="Under Review · 24–48h" tone="warning" icon={ShieldCheck} size="md" />
+
+            <Text
+              className="text-center"
+              style={[typography.title1, { color: palette.foreground }]}
+            >
+              Account Pending Review
+            </Text>
+
+            <Text
+              className="text-center"
+              style={[typography.body, { color: palette.mutedForeground }]}
+            >
+              Thank you for registering as a LocalMate Guide! Your application is currently being
+              reviewed by our team.
+            </Text>
+
+            <Text
+              className="text-center"
+              style={[typography.caption, { color: palette.subtle }]}
+            >
+              This usually takes 24–48 hours. We will notify you once your account is verified and
+              ready to accept bookings.
+            </Text>
+          </Card>
+        </AnimatedEntry>
+      </View>
+
+      <View className="px-screen-x pb-4">
         <Button
-          mode="outlined"
+          variant="secondary"
+          size="lg"
+          leftIcon={LogOut}
           onPress={logout}
-          style={styles.logoutBtn}
-          textColor={Colors.error}
+          textClassName="text-danger"
         >
           Sign Out
         </Button>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background, justifyContent: 'center' },
-  content: { padding: 20 },
-  card: { marginBottom: 20 },
-  cardContent: { alignItems: 'center', padding: 24 },
-  icon: { fontSize: 56, marginBottom: 16 },
-  title: { fontSize: 22, fontWeight: 'bold', color: Colors.text, textAlign: 'center', marginBottom: 12 },
-  description: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center', marginBottom: 12, lineHeight: 22 },
-  subtext: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center', fontStyle: 'italic' },
-  logoutBtn: { borderColor: Colors.error }
-});

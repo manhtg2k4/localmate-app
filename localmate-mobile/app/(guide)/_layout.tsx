@@ -1,28 +1,18 @@
 import { Tabs } from 'expo-router';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '../../constants/colors';
+import { CalendarCheck, Clock, LayoutDashboard, User, Wallet } from 'lucide-react-native';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useAppTheme } from '../../lib/theme';
+import { GlassTabBar } from '../../components/ui';
 
 export default function GuideLayout() {
   const { t } = useLanguage();
+  const { palette } = useAppTheme();
 
   return (
     <Tabs
+      tabBar={(props) => <GlassTabBar {...props} activeTintColor={palette.primaryRole} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.guide,
-        tabBarInactiveTintColor: Colors.gray,
-        tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-        }
       }}
     >
       <Tabs.Screen
@@ -30,8 +20,8 @@ export default function GuideLayout() {
         options={{
           title: t('navDashboard'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="view-dashboard" size={size || 24} color={color} />
-          )
+            <LayoutDashboard size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -39,8 +29,8 @@ export default function GuideLayout() {
         options={{
           title: t('navBookings'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="calendar-check" size={size || 24} color={color} />
-          )
+            <CalendarCheck size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -48,8 +38,8 @@ export default function GuideLayout() {
         options={{
           title: t('navSchedule'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="clock-outline" size={size || 24} color={color} />
-          )
+            <Clock size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -57,8 +47,8 @@ export default function GuideLayout() {
         options={{
           title: t('navWallet'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="wallet-outline" size={size || 24} color={color} />
-          )
+            <Wallet size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -66,8 +56,8 @@ export default function GuideLayout() {
         options={{
           title: t('navProfile'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="account-outline" size={size || 24} color={color} />
-          )
+            <User size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
 

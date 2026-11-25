@@ -1,97 +1,193 @@
-import React, { useState, useEffect } from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
-import { Text, Card, Button, ActivityIndicator } from 'react-native-paper';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowDownLeft, Clock, DollarSign, Landmark, TrendingUp } from 'lucide-react-native';
 import api from '../../services/api';
 import { ENDPOINTS } from '../../constants/api';
-import { Colors } from '../../constants/colors';
+import {
+  AnimatedEntry,
+  Badge,
+  BentoGrid,
+  BentoTile,
+  Card,
+  Divider,
+  EmptyState,
+  GlassHeader,
+  HeroCard,
+  ListItem,
+  Screen,
+  SectionHeader,
+  SkeletonCard,
+  SkeletonListItem,
+  Sparkline,
+} from '../../components/ui';
+
+const PAYOUT_TREND = [120, 180, 165, 240, 290, 340, 410];
 
 export default function WalletScreen() {
   const [wallet, setWallet] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => { loadWallet(); }, []);
-
-  const loadWallet = async () => {
+  const loadWallet = useCallback(async () => {
     try {
       const [walletRes, txRes] = await Promise.all([
         api.get(ENDPOINTS.WALLET_ME),
-        api.get(ENDPOINTS.WALLET_TRANSACTIONS)
+        api.get(ENDPOINTS.WALLET_TRANSACTIONS),
       ]);
       setWallet(walletRes.data.data);
       setTransactions(txRes.data.data || []);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
-  };
+      setLoadError(false);
+    } catch (err) {
+      console.error(err);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
-  if (loading) return <ActivityIndicator style={styles.loader} />;
+  useEffect(() => {
+    Promise.resolve().then(() => void loadWallet());
+  }, [loadWallet]);
+
+  const available = wallet?.balance || 0;
+  const pending = wallet?.pendingBalance || 0;
+  const totalEarned = wallet?.totalEarned || 0;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView>
-        <View style={styles.header}><Text style={styles.title}>My Wallet</Text></View>
-
-        <View style={styles.balanceRow}>
-          <Card style={[styles.balanceCard, { backgroundColor: Colors.guide }]}>
-            <Card.Content style={styles.balanceContent}>
-              <Text style={styles.balanceLabel}>Available</Text>
-              <Text style={styles.balanceAmount}>${wallet?.balance?.toFixed(2) || '0.00'}</Text>
-            </Card.Content>
-          </Card>
-          <Card style={[styles.balanceCard, { backgroundColor: '#FF9800' }]}>
-            <Card.Content style={styles.balanceContent}>
-              <Text style={styles.balanceLabel}>Pending</Text>
-              <Text style={styles.balanceAmount}>${wallet?.pendingBalance?.toFixed(2) || '0.00'}</Text>
-            </Card.Content>
-          </Card>
+    <Screen
+      scroll
+      hasTabBar
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        void loadWallet();
+      }}
+      header={<GlassHeader title="My Wallet" />}
+    >
+      {loading ? (
+        <View className="px-screen-x pt-4 gap-4">
+          <SkeletonCard height={180} />
+          <SkeletonListItem />
+          <SkeletonListItem />
         </View>
-
-        <Card style={styles.totalCard}>
-          <Card.Content><Text style={styles.totalLabel}>Total Earned</Text><Text style={styles.totalAmount}>${wallet?.totalEarned?.toFixed(2) || '0.00'}</Text></Card.Content>
-        </Card>
-
-        <Button mode="contained" onPress={() => router.push('/(guide)/withdraw')} style={styles.withdrawBtn} icon="bank" disabled={(wallet?.balance || 0) < 1}>Withdraw Funds</Button>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Withdrawal History</Text>
-          {transactions.length === 0 ? <Card><Card.Content><Text style={styles.emptyText}>No withdrawals yet</Text></Card.Content></Card> : transactions.map(tx => (
-            <Card key={tx._id} style={styles.txCard}>
-              <Card.Content>
-                <View style={styles.txRow}><Text style={styles.txAmount}>-${tx.amount}</Text><Text style={[styles.txStatus, { color: tx.status === 'completed' ? Colors.guide : '#FF9800' }]}>{tx.status.toUpperCase()}</Text></View>
-                <Text style={styles.txDate}>{new Date(tx.createdAt).toLocaleDateString()}</Text>
-                <Text style={styles.txBank}>{tx.bankName} · {tx.accountNumber}</Text>
-              </Card.Content>
-            </Card>
-          ))}
+      ) : loadError && !wallet ? (
+        <View className="flex-1 justify-center px-screen-x pt-10">
+          <EmptyState
+            variant="error"
+            title="Could not load wallet"
+            description="Unable to fetch your balance and payout history."
+            actionLabel="Retry"
+            onActionPress={() => {
+              setLoading(true);
+              void loadWallet();
+            }}
+          />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      ) : (
+        <View className="px-screen-x pt-4 gap-5">
+          {/* Hero Card: Available Balance */}
+          <AnimatedEntry index={0}>
+            <HeroCard
+              eyebrow="GUIDE WALLET"
+              title="Available Balance"
+              metricValue={`$${available.toFixed(2)}`}
+              metricLabel="USD"
+              subtitle={
+                available < 1
+                  ? 'Earn at least $1.00 to request a bank payout.'
+                  : 'Ready to transfer directly to your bank account.'
+              }
+              ctaLabel="Withdraw Funds"
+              ctaIcon={Landmark}
+              onCtaPress={
+                available >= 1 ? () => router.push('/(guide)/withdraw') : undefined
+              }
+            />
+          </AnimatedEntry>
+
+          {/* Bento KPIs */}
+          <AnimatedEntry index={1}>
+            <BentoGrid>
+              <BentoTile
+                span="1x1"
+                icon={Clock}
+                iconTone="warning"
+                label="Pending"
+                value={`$${pending.toFixed(2)}`}
+                subtitle="Held in escrow"
+              />
+              <BentoTile
+                span="1x1"
+                icon={DollarSign}
+                iconTone="primary"
+                label="Total Earned"
+                value={`$${totalEarned.toFixed(2)}`}
+                subtitle="Lifetime net"
+              />
+              <BentoTile
+                span="2x1"
+                icon={TrendingUp}
+                iconTone="success"
+                label="Earnings Velocity"
+                title="Payout Performance"
+                trend="Active"
+                trendTone="success"
+              >
+                <View className="mt-1 flex-row items-center justify-between">
+                  <Text className="text-caption text-muted-foreground">
+                    15% platform fee already deducted
+                  </Text>
+                  <Sparkline data={PAYOUT_TREND} width={112} height={36} />
+                </View>
+              </BentoTile>
+            </BentoGrid>
+          </AnimatedEntry>
+
+          {/* Withdrawal History */}
+          <AnimatedEntry index={2} className="gap-3">
+            <SectionHeader title="Withdrawal History" />
+            {transactions.length === 0 ? (
+              <Card variant="raised" padding="none">
+                <EmptyState
+                  icon={Landmark}
+                  title="No withdrawals yet"
+                  description="Your completed bank payouts and pending requests will appear here."
+                />
+              </Card>
+            ) : (
+              <Card variant="raised" padding="none">
+                {transactions.map((tx, idx) => {
+                  const isCompleted = tx.status === 'completed';
+                  return (
+                    <View key={tx._id}>
+                      <ListItem
+                        title={`${tx.bankName} · ${tx.accountNumber}`}
+                        subtitle={new Date(tx.createdAt).toLocaleDateString()}
+                        value={`-$${tx.amount}`}
+                        valueTone="danger"
+                        icon={ArrowDownLeft}
+                        iconTone={isCompleted ? 'success' : 'warning'}
+                        rightSlot={
+                          <Badge
+                            label={tx.status.toUpperCase()}
+                            tone={isCompleted ? 'success' : 'warning'}
+                            size="sm"
+                          />
+                        }
+                      />
+                      {idx < transactions.length - 1 ? <Divider inset /> : null}
+                    </View>
+                  );
+                })}
+              </Card>
+            )}
+          </AnimatedEntry>
+        </View>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  loader: { flex: 1 },
-  header: { padding: 20 },
-  title: { fontSize: 22, fontWeight: 'bold' },
-  balanceRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 16 },
-  balanceCard: { flex: 1 },
-  balanceContent: { alignItems: 'center', padding: 8 },
-  balanceLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13 },
-  balanceAmount: { color: '#fff', fontSize: 24, fontWeight: 'bold' },
-  totalCard: { margin: 16, marginTop: 12 },
-  totalLabel: { fontSize: 13, color: Colors.textSecondary },
-  totalAmount: { fontSize: 32, fontWeight: 'bold', color: Colors.primary },
-  withdrawBtn: { marginHorizontal: 16, borderRadius: 8 },
-  section: { padding: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 12 },
-  emptyText: { textAlign: 'center', color: Colors.textSecondary },
-  txCard: { marginBottom: 8 },
-  txRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  txAmount: { fontSize: 18, fontWeight: 'bold', color: Colors.error },
-  txStatus: { fontWeight: 'bold' },
-  txDate: { fontSize: 12, color: Colors.textSecondary, marginTop: 4 },
-  txBank: { fontSize: 12, color: Colors.textSecondary }
-});

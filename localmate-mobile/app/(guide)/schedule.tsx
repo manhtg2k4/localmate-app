@@ -1,33 +1,46 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text, ActivityIndicator } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '../../constants/colors';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { router } from 'expo-router';
+import { CalendarClock } from 'lucide-react-native';
+import {
+  AnimatedEntry,
+  Card,
+  EmptyState,
+  GlassHeader,
+  Screen,
+  SkeletonCard,
+} from '../../components/ui';
 
 export default function ScheduleScreen() {
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { setTimeout(() => setLoading(false), 500); }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), 500);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}><Text style={styles.title}>My Schedule</Text></View>
-      {loading ? <ActivityIndicator style={styles.loader} /> : (
-        <View style={styles.content}>
-          <Text style={styles.placeholder}>📅 Schedule management coming soon...</Text>
-          <Text style={styles.subtext}>Manage your availability and time slots here.</Text>
-        </View>
-      )}
-    </SafeAreaView>
+    <Screen
+      hasTabBar
+      header={<GlassHeader title="My Schedule" />}
+    >
+      <View className="flex-1 justify-center px-screen-x">
+        {loading ? (
+          <SkeletonCard height={220} />
+        ) : (
+          <AnimatedEntry index={0}>
+            <Card variant="raised" padding="none">
+              <EmptyState
+                icon={CalendarClock}
+                title="Schedule management coming soon"
+                description="Manage your weekly availability, blocked dates, and preferred tour time slots here."
+                actionLabel="View Bookings"
+                onActionPress={() => router.push('/(guide)/bookings')}
+              />
+            </Card>
+          </AnimatedEntry>
+        )}
+      </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { padding: 16 },
-  title: { fontSize: 22, fontWeight: 'bold' },
-  loader: { flex: 1 },
-  content: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
-  placeholder: { fontSize: 18, fontWeight: 'bold', color: Colors.text, marginBottom: 8 },
-  subtext: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center' }
-});
