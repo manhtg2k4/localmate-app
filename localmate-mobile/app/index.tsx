@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { Colors } from '../constants/colors';
+import { useAppTheme } from '../lib/theme';
 
 export default function Index() {
   const { user, isLoading } = useAuth();
+  const { palette } = useAppTheme();
 
   useEffect(() => {
     if (!isLoading) {
@@ -16,8 +17,11 @@ export default function Index() {
   }, [user, isLoading]);
 
   return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <ActivityIndicator size="large" color={Colors.primary} />
+    <View
+      className="flex-1 items-center justify-center bg-background"
+      style={{ backgroundColor: palette.background }}
+    >
+      <ActivityIndicator size="large" color={palette.primaryRole} />
     </View>
   );
 }
