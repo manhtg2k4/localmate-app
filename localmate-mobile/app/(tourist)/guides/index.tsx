@@ -1,99 +1,222 @@
-import React, { useState, useEffect } from 'react';
-import { View, FlatList, StyleSheet } from 'react-native';
-import { Text, Searchbar, Card, Chip, ActivityIndicator } from 'react-native-paper';
+import React, { memo, useCallback, useEffect, useState } from 'react';
+import { RefreshControl, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlashList } from '@shopify/flash-list';
+import { Compass, Languages, MapPin, Search, Star, User as UserIcon } from 'lucide-react-native';
 import { guideService } from '../../../services/guide.service';
-import { Colors } from '../../../constants/colors';
+import { spacing, typography, useAppTheme } from '../../../lib/theme';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  GlassHeader,
+  IconTile,
+  Input,
+  Screen,
+  SkeletonListItem,
+} from '../../../components/ui';
 
-export default function SearchGuidesScreen() {
-  const [guides, setGuides] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ city: '', sortBy: 'rating' });
+const SORT_OPTIONS = ['rating', 'price', 'tours'];
 
-  useEffect(() => { loadGuides(); }, [filters]);
-
-  const loadGuides = async () => {
-    setLoading(true);
-    try {
-      const data = await guideService.list({ ...filters, page: 1, limit: 10 });
-      setGuides(data.data || []);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
-  };
+const GuideRowCard = memo(function GuideRowCard({ guide }: { guide: any }) {
+  const { palette } = useAppTheme();
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Find Your Guide</Text>
-        <Searchbar
-          placeholder="Search by city..."
-          value={filters.city}
-          onChangeText={city => setFilters(prev => ({ ...prev, city }))}
-          style={styles.search}
-        />
-        <View style={styles.sortRow}>
-          <Text style={styles.sortLabel}>Sort:</Text>
-          {['rating', 'price', 'tours'].map(opt => (
-            <Chip
-              key={opt}
-              selected={filters.sortBy === opt}
-              onPress={() => setFilters(prev => ({ ...prev, sortBy: opt }))}
-              style={styles.sortChip}
+    <Card
+      variant="raised"
+      padding="md"
+      noShadow
+      onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}
+      accessibilityLabel={guide.userId?.fullName || 'Guide'}
+    >
+      <View className="flex-row items-start justify-between gap-3">
+        <View className="flex-row items-center gap-3 flex-1">
+          <IconTile icon={UserIcon} tone="primary" size="lg" shape="round" />
+          <View className="flex-1">
+            <Text
+              numberOfLines={1}
+              style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
             >
-              {opt}
-            </Chip>
-          ))}
+              {guide.userId?.fullName || 'Guide'}
+            </Text>
+            <View className="mt-0.5 flex-row items-center gap-1">
+              <MapPin size={12} color={palette.subtle} strokeWidth={1.9} />
+              <Text numberOfLines={1} className="text-caption text-muted-foreground flex-1">
+                {guide.areas?.join(', ') || 'Vietnam'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View className="items-end">
+          <Text
+            style={[
+              typography.headline,
+              typography.numeric,
+              { color: palette.primaryRole },
+            ]}
+          >
+            ${guide.hourlyRate}
+          </Text>
+          <Text className="text-overline text-subtle">/hr</Text>
         </View>
       </View>
 
+      {guide.bio ? (
+        <Text
+          numberOfLines={2}
+          className="mt-2.5 text-callout text-muted-foreground"
+          style={{ fontSize: 14, lineHeight: 20 }}
+        >
+          {guide.bio}
+        </Text>
+      ) : null}
+
+      <View className="mt-3 flex-row items-center justify-between gap-2">
+        <View className="flex-row items-center gap-1.5">
+          <Star size={14} color={palette.accentRole} fill={palette.accentRole} strokeWidth={2} />
+          <Text style={[typography.caption, typography.numeric, { color: palette.foreground }]}>
+            {guide.ratingAvg?.toFixed(1) || '4.9'}
+          </Text>
+          <Text className="text-caption text-muted-foreground" style={typography.numeric}>
+            ({guide.totalReviews || 0} reviews)
+          </Text>
+        </View>
+
+        <View className="flex-row flex-wrap gap-1.5 justify-end flex-1">
+          {guide.languages?.slice(0, 2).map((l: string) => (
+            <Badge key={l} label={l} tone="neutral" icon={Languages} size="sm" />
+          ))}
+        </View>
+      </View>
+    </Card>
+  );
+});
+
+export default function SearchGuidesScreen() {
+  const { palette } = useAppTheme();
+  const [guides, setGuides] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [filters, setFilters] = useState({ city: '', sortBy: 'rating' });
+
+  const loadGuides = useCallback(async () => {
+    try {
+      const data = await guideService.list({ ...filters, page: 1, limit: 10 });
+      setGuides(data.data || []);
+      setLoadError(false);
+    } catch (err) {
+      console.error(err);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [filters]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) void loadGuides();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadGuides]);
+
+  const handleSortChange = (opt: string) => {
+    if (opt === filters.sortBy) return;
+    setLoading(true);
+    setFilters((prev) => ({ ...prev, sortBy: opt }));
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    void loadGuides();
+  };
+
+  return (
+    <Screen
+      edges={['top', 'bottom', 'left', 'right']}
+      header={
+        <GlassHeader onBack={() => router.back()} title="Find Your Guide">
+          <View className="gap-3">
+            <Input
+              placeholder="Search by city..."
+              value={filters.city}
+              onChangeText={(city) => setFilters((prev) => ({ ...prev, city }))}
+              leftIcon={Search}
+            />
+            <View className="flex-row items-center gap-2">
+              <Text className="text-caption font-medium text-muted-foreground">Sort:</Text>
+              {SORT_OPTIONS.map((opt) => (
+                <Badge
+                  key={opt}
+                  label={opt}
+                  selected={filters.sortBy === opt}
+                  onPress={() => handleSortChange(opt)}
+                  size="md"
+                />
+              ))}
+            </View>
+          </View>
+        </GlassHeader>
+      }
+    >
       {loading ? (
-        <ActivityIndicator style={styles.loader} />
+        <View className="px-screen-x pt-4 gap-3">
+          <SkeletonListItem />
+          <SkeletonListItem />
+          <SkeletonListItem />
+          <SkeletonListItem />
+        </View>
+      ) : loadError ? (
+        <View className="flex-1 justify-center px-screen-x">
+          <EmptyState
+            variant="error"
+            title="Could not load guides"
+            description="Unable to reach guide directory. Please try again."
+            actionLabel="Retry"
+            onActionPress={() => {
+              setLoading(true);
+              void loadGuides();
+            }}
+          />
+        </View>
       ) : (
-        <FlatList
+        <FlashList
           data={guides}
-          keyExtractor={item => item._id}
-          contentContainerStyle={styles.list}
-          renderItem={({ item: guide }) => (
-            <Card style={styles.card} onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}>
-              <Card.Title
-                title={guide.userId?.fullName || 'Guide'}
-                subtitle={`${guide.areas?.join(', ') || 'Vietnam'}`}
-              />
-              <Card.Content>
-                <Text style={styles.bio}>{guide.bio}</Text>
-                <View style={styles.meta}>
-                  <Text>⭐ {guide.ratingAvg?.toFixed(1)} ({guide.totalReviews} reviews)</Text>
-                  <Text style={styles.price}>${guide.hourlyRate}/hr</Text>
-                </View>
-                <View style={styles.langs}>
-                  {guide.languages?.slice(0, 3).map((l: string) => (
-                    <Chip key={l} compact style={styles.lang}>{l}</Chip>
-                  ))}
-                </View>
-              </Card.Content>
-            </Card>
-          )}
+          keyExtractor={(item) => item._id}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.screenX,
+            paddingTop: spacing.base,
+            paddingBottom: spacing.xl,
+          }}
+          ItemSeparatorComponent={() => <View style={{ height: spacing.cardGap }} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={palette.primaryRole}
+              colors={[palette.primaryRole]}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon={Compass}
+              title="No Local Guides Found"
+              description="Try searching a different city or clearing your search filter."
+              actionLabel="Show All"
+              onActionPress={() => {
+                setLoading(true);
+                setFilters({ city: '', sortBy: 'rating' });
+              }}
+            />
+          }
+          renderItem={({ item }) => <GuideRowCard guide={item} />}
         />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border },
-  title: { fontSize: 22, fontWeight: 'bold', marginBottom: 12 },
-  search: { marginBottom: 8 },
-  sortRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sortLabel: { color: Colors.textSecondary },
-  sortChip: { height: 28 },
-  list: { padding: 16 },
-  card: { marginBottom: 12 },
-  bio: { fontSize: 14, color: Colors.textSecondary, marginBottom: 8 },
-  meta: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-  price: { fontWeight: 'bold', color: Colors.primary, fontSize: 16 },
-  langs: { flexDirection: 'row', gap: 6 },
-  lang: { height: 24 },
-  loader: { flex: 1 }
-});

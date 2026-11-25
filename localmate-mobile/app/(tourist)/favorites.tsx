@@ -1,109 +1,177 @@
-import React, { useState, useEffect } from 'react';
-import { View, FlatList, StyleSheet } from 'react-native';
-import { Text, Card, Button, ActivityIndicator, Chip } from 'react-native-paper';
+import React, { memo, useCallback, useEffect, useState } from 'react';
+import { RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlashList } from '@shopify/flash-list';
+import { Heart, MapPin, Star, User as UserIcon } from 'lucide-react-native';
 import api from '../../services/api';
 import { ENDPOINTS } from '../../constants/api';
-import { Colors } from '../../constants/colors';
+import { spacing, useAppTheme } from '../../lib/theme';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  GlassHeader,
+  ListItem,
+  Screen,
+  SkeletonListItem,
+} from '../../components/ui';
+
+const FavoriteRow = memo(function FavoriteRow({
+  item,
+  activeTab,
+  onPress,
+}: {
+  item: any;
+  activeTab: 'guides' | 'places';
+  onPress: () => void;
+}) {
+  const title = item.name || item.guideId?.userId?.fullName || 'Favorite Item';
+  const subtitle = item.city || `${item.ratingAvg?.toFixed(1) || '5.0'} rating`;
+
+  return (
+    <Card variant="raised" padding="none" noShadow onPress={onPress}>
+      <ListItem
+        title={title}
+        subtitle={subtitle}
+        icon={activeTab === 'places' ? MapPin : UserIcon}
+        iconTone={activeTab === 'places' ? 'primary' : 'accent'}
+        showChevron
+        rightSlot={
+          item.ratingAvg ? (
+            <Badge
+              label={item.ratingAvg.toFixed(1)}
+              tone="accent"
+              icon={Star}
+              size="sm"
+            />
+          ) : undefined
+        }
+      />
+    </Card>
+  );
+});
 
 export default function FavoritesScreen() {
+  const { palette } = useAppTheme();
   const [activeTab, setActiveTab] = useState<'guides' | 'places'>('guides');
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
-    loadFavorites();
-  }, [activeTab]);
-
-  const loadFavorites = async () => {
-    setLoading(true);
+  const loadFavorites = useCallback(async () => {
     try {
       const res = await api.get(ENDPOINTS.BOOKMARKS);
       setItems(res.data.data || []);
+      setLoadError(false);
     } catch (err) {
       console.error(err);
+      setLoadError(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) void loadFavorites();
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, loadFavorites]);
+
+  const handleTabChange = (tab: 'guides' | 'places') => {
+    if (tab === activeTab) return;
+    setLoading(true);
+    setActiveTab(tab);
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    void loadFavorites();
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Saved Favorites ❤️</Text>
-        <View style={styles.tabRow}>
-          <Chip
-            selected={activeTab === 'guides'}
-            onPress={() => setActiveTab('guides')}
-            style={styles.tabChip}
-            selectedColor={Colors.primary}
-          >
-            Guides
-          </Chip>
-          <Chip
-            selected={activeTab === 'places'}
-            onPress={() => setActiveTab('places')}
-            style={styles.tabChip}
-            selectedColor={Colors.primary}
-          >
-            Places
-          </Chip>
-        </View>
-      </View>
-
+    <Screen
+      hasTabBar
+      header={
+        <GlassHeader title="Saved Favorites">
+          <View className="flex-row items-center gap-2">
+            <Badge
+              label="Guides"
+              selected={activeTab === 'guides'}
+              onPress={() => handleTabChange('guides')}
+              size="md"
+            />
+            <Badge
+              label="Places"
+              selected={activeTab === 'places'}
+              onPress={() => handleTabChange('places')}
+              size="md"
+            />
+          </View>
+        </GlassHeader>
+      }
+    >
       {loading ? (
-        <ActivityIndicator style={styles.loader} color={Colors.primary} />
-      ) : items.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyIcon}>📍</Text>
-          <Text style={styles.emptyTitle}>No Favorites Saved Yet</Text>
-          <Text style={styles.emptySub}>
-            Explore top places and local guides, then tap the heart icon to save them here.
-          </Text>
-          <Button
-            mode="contained"
-            onPress={() => router.push('/(tourist)/locations')}
-            style={styles.exploreBtn}
-            buttonColor={Colors.primary}
-          >
-            Explore Places
-          </Button>
+        <View className="px-screen-x pt-4 gap-3">
+          <SkeletonListItem />
+          <SkeletonListItem />
+          <SkeletonListItem />
+          <SkeletonListItem />
+        </View>
+      ) : loadError ? (
+        <View className="flex-1 justify-center px-screen-x">
+          <EmptyState
+            variant="error"
+            title="Could not load favorites"
+            description="Please check your connection and try again."
+            actionLabel="Retry"
+            onActionPress={() => {
+              setLoading(true);
+              void loadFavorites();
+            }}
+          />
         </View>
       ) : (
-        <FlatList
+        <FlashList
           data={items}
-          keyExtractor={item => item._id}
-          contentContainerStyle={styles.list}
+          keyExtractor={(item) => item._id}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.screenX,
+            paddingTop: spacing.base,
+            paddingBottom: spacing.tabBarClearance,
+          }}
+          ItemSeparatorComponent={() => <View style={{ height: spacing.cardGap }} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={palette.primaryRole}
+              colors={[palette.primaryRole]}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon={Heart}
+              title="No Favorites Saved Yet"
+              description="Explore top places and local guides, then tap the heart icon to save them here."
+              actionLabel="Explore Places"
+              onActionPress={() => router.push('/(tourist)/locations')}
+            />
+          }
           renderItem={({ item }) => (
-            <Card style={styles.card}>
-              <Card.Title
-                title={item.name || item.guideId?.userId?.fullName || 'Favorite Item'}
-                subtitle={item.city || `⭐ ${item.ratingAvg?.toFixed(1) || '5.0'}`}
-              />
-              <Card.Actions>
-                <Button onPress={() => router.push(`/(tourist)/guides/${item._id}`)}>View Profile</Button>
-              </Card.Actions>
-            </Card>
+            <FavoriteRow
+              item={item}
+              activeTab={activeTab}
+              onPress={() => router.push(`/(tourist)/guides/${item._id}`)}
+            />
           )}
         />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { padding: 16, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  title: { fontSize: 22, fontWeight: 'bold', color: Colors.text, marginBottom: 12 },
-  tabRow: { flexDirection: 'row', gap: 8 },
-  tabChip: { backgroundColor: Colors.grayLight },
-  loader: { flex: 1 },
-  list: { padding: 16 },
-  card: { marginBottom: 12, backgroundColor: Colors.card },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
-  emptyIcon: { fontSize: 56, marginBottom: 16 },
-  emptyTitle: { fontSize: 20, fontWeight: 'bold', color: Colors.text, marginBottom: 8 },
-  emptySub: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center', marginBottom: 20, lineHeight: 20 },
-  exploreBtn: { borderRadius: 8 }
-});

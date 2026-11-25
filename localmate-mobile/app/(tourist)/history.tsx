@@ -1,73 +1,228 @@
-import React, { useState, useEffect } from 'react';
-import { View, FlatList, StyleSheet } from 'react-native';
-import { Text, Card, Chip, Button, ActivityIndicator } from 'react-native-paper';
+import React, { memo, useCallback, useEffect, useState } from 'react';
+import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlashList } from '@shopify/flash-list';
+import { Calendar, Clock, Compass, MessageSquare, Star } from 'lucide-react-native';
 import { bookingService } from '../../services/booking.service';
-import { Colors } from '../../constants/colors';
+import { spacing, typography, useAppTheme } from '../../lib/theme';
+import {
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  GlassHeader,
+  IconTile,
+  Screen,
+  SkeletonListItem,
+  type BadgeTone,
+} from '../../components/ui';
 
 const STATUS_FILTERS = ['All', 'PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'];
-const STATUS_COLORS: Record<string, string> = {
-  PENDING: '#FF9800', CONFIRMED: '#4CAF50',
-  COMPLETED: '#2196F3', CANCELLED: '#9E9E9E'
+
+const STATUS_TONE: Record<string, BadgeTone> = {
+  PENDING: 'warning',
+  CONFIRMED: 'success',
+  COMPLETED: 'info',
+  CANCELLED: 'neutral',
 };
 
+const BookingRow = memo(function BookingRow({ item }: { item: any }) {
+  const { palette } = useAppTheme();
+  const guideName = item.guideId?.userId?.fullName || 'Guide';
+  const tone = STATUS_TONE[item.status] || 'neutral';
+
+  return (
+    <Card
+      variant="raised"
+      padding="md"
+      noShadow
+      onPress={() => router.push(`/(tourist)/booking/${item._id}`)}
+      accessibilityLabel={`${guideName} ${item.status}`}
+    >
+      <View className="flex-row items-start justify-between gap-3">
+        <View className="flex-row items-center gap-3 flex-1">
+          <IconTile icon={Calendar} tone={tone === 'neutral' ? 'neutral' : 'primary'} size="md" />
+          <View className="flex-1">
+            <Text
+              numberOfLines={1}
+              style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+            >
+              {guideName}
+            </Text>
+            <View className="mt-0.5 flex-row items-center gap-1.5">
+              <Clock size={12} color={palette.subtle} strokeWidth={1.9} />
+              <Text className="text-caption text-muted-foreground" style={typography.numeric}>
+                {new Date(item.bookingDate).toLocaleDateString()} · {item.startTime}-{item.endTime}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <Badge label={item.status} tone={tone} dot size="sm" />
+      </View>
+
+      <Divider className="my-3" />
+
+      <View className="flex-row items-center justify-between">
+        <View>
+          <Text className="text-overline text-subtle">{item.type || 'TOUR'}</Text>
+          <Text
+            style={[
+              typography.title2,
+              typography.numericLarge,
+              { color: palette.primaryRole, fontSize: 19 },
+            ]}
+          >
+            ${item.totalAmount}
+          </Text>
+        </View>
+
+        <View className="flex-row items-center gap-2">
+          {item.status === 'CONFIRMED' ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              fullWidth={false}
+              leftIcon={MessageSquare}
+              onPress={() => router.push(`/(tourist)/chat/${item._id}`)}
+            >
+              Chat
+            </Button>
+          ) : null}
+          {item.status === 'COMPLETED' ? (
+            <Button
+              variant="primary"
+              size="sm"
+              fullWidth={false}
+              leftIcon={Star}
+              onPress={() => router.push(`/(tourist)/review/${item._id}`)}
+            >
+              Write Review
+            </Button>
+          ) : null}
+        </View>
+      </View>
+    </Card>
+  );
+});
+
 export default function BookingHistoryScreen() {
+  const { palette } = useAppTheme();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [activeFilter, setActiveFilter] = useState('All');
 
-  useEffect(() => { loadBookings(); }, [activeFilter]);
-
-  const loadBookings = async () => {
-    setLoading(true);
+  const loadBookings = useCallback(async () => {
     try {
       const status = activeFilter === 'All' ? undefined : activeFilter;
       const data = await bookingService.getMyBookings(status);
       setBookings(data.data || []);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+      setLoadError(false);
+    } catch (err) {
+      console.error(err);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [activeFilter]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) void loadBookings();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadBookings]);
+
+  const handleFilterChange = (filter: string) => {
+    if (filter === activeFilter) return;
+    setLoading(true);
+    setActiveFilter(filter);
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    void loadBookings();
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>My Bookings</Text>
-        <FlatList horizontal data={STATUS_FILTERS} showsHorizontalScrollIndicator={false} keyExtractor={item => item}
-          renderItem={({ item }) => <Chip selected={activeFilter === item} onPress={() => setActiveFilter(item)} style={styles.filterChip}>{item}</Chip>} />
-      </View>
-
-      {loading ? <ActivityIndicator style={styles.loader} /> : (
-        <FlatList data={bookings} keyExtractor={item => item._id} contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <Card style={styles.card} onPress={() => router.push(`/(tourist)/booking/${item._id}`)}>
-              <Card.Title
-                title={item.guideId?.userId?.fullName || 'Guide'}
-                subtitle={`${new Date(item.bookingDate).toLocaleDateString()} · ${item.startTime}-${item.endTime}`}
-                right={() => <Chip style={[styles.statusChip, { backgroundColor: (STATUS_COLORS[item.status] || '#999') + '20' }]} textStyle={{ color: STATUS_COLORS[item.status] || '#999' }}>{item.status}</Chip>}
+    <Screen
+      hasTabBar
+      header={
+        <GlassHeader title="My Bookings">
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={STATUS_FILTERS}
+            keyExtractor={(item) => item}
+            contentContainerStyle={{ gap: 8 }}
+            renderItem={({ item }) => (
+              <Badge
+                label={item}
+                selected={activeFilter === item}
+                onPress={() => handleFilterChange(item)}
+                size="md"
               />
-              <Card.Content>
-                <View style={styles.row}><Text>Total: ${item.totalAmount}</Text><Text>{item.type}</Text></View>
-              </Card.Content>
-              <Card.Actions>
-                {item.status === 'CONFIRMED' && <Button onPress={() => router.push(`/(tourist)/chat/${item._id}`)}>Chat</Button>}
-                {item.status === 'COMPLETED' && <Button onPress={() => router.push(`/(tourist)/review/${item._id}`)}>Write Review</Button>}
-              </Card.Actions>
-            </Card>
-          )} />
+            )}
+          />
+        </GlassHeader>
+      }
+    >
+      {loading ? (
+        <View className="px-screen-x pt-4 gap-3">
+          <SkeletonListItem />
+          <SkeletonListItem />
+          <SkeletonListItem />
+        </View>
+      ) : loadError ? (
+        <View className="flex-1 justify-center px-screen-x">
+          <EmptyState
+            variant="error"
+            title="Could not load bookings"
+            description="Something went wrong while fetching your booking history."
+            actionLabel="Retry"
+            onActionPress={() => {
+              setLoading(true);
+              void loadBookings();
+            }}
+          />
+        </View>
+      ) : (
+        <FlashList
+          data={bookings}
+          keyExtractor={(item) => item._id}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.screenX,
+            paddingTop: spacing.base,
+            paddingBottom: spacing.tabBarClearance,
+          }}
+          ItemSeparatorComponent={() => <View style={{ height: spacing.cardGap }} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={palette.primaryRole}
+              colors={[palette.primaryRole]}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon={Compass}
+              title="No Bookings Yet"
+              description="You have no tours matching this filter. Find a local guide to start your journey."
+              actionLabel="Explore Guides"
+              onActionPress={() => router.push('/(tourist)/guides')}
+            />
+          }
+          renderItem={({ item }) => <BookingRow item={item} />}
+        />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: Colors.border },
-  title: { fontSize: 22, fontWeight: 'bold', marginBottom: 12 },
-  filterChip: { marginRight: 8 },
-  loader: { flex: 1 },
-  list: { padding: 16 },
-  card: { marginBottom: 12 },
-  statusChip: { marginRight: 8 },
-  row: { flexDirection: 'row', justifyContent: 'space-between' }
-});

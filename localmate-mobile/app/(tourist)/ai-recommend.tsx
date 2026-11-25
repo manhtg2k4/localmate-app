@@ -1,11 +1,23 @@
-import React, { useState, useRef } from 'react';
-import { View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, TextInput, Button, Avatar, Chip, ActivityIndicator, IconButton } from 'react-native-paper';
+import React, { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Bot, Send, Sparkles } from 'lucide-react-native';
 import { aiService } from '../../services/ai.service';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { Colors } from '../../constants/colors';
+import { radius, spacing, typography, useAppTheme } from '../../lib/theme';
+import {
+  Badge,
+  GlassHeader,
+  IconTile,
+  PressableScale,
+  Screen,
+} from '../../components/ui';
 
 interface ChatMessage {
   id: string;
@@ -22,16 +34,19 @@ const FAQ_CHIPS = [
 ];
 
 export default function AiRecommendScreen() {
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
+  const { palette } = useAppTheme();
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: '1',
       sender: 'bot',
-      text: language === 'vi'
-        ? 'Xin chào! Tôi là Trợ lý AI LocalMate (kết nối n8n Chatbot). Tôi có thể giúp gì cho bạn về chuyến đi, hướng dẫn viên hay chính sách đặt tour?'
-        : 'Hello! I am your LocalMate Assistant (n8n Chatbot). How can I help you regarding your trip or local guide bookings?',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    }
+      text:
+        language === 'vi'
+          ? 'Xin chào! Tôi là Trợ lý AI LocalMate (kết nối n8n Chatbot). Tôi có thể giúp gì cho bạn về chuyến đi, hướng dẫn viên hay chính sách đặt tour?'
+          : 'Hello! I am your LocalMate Assistant (n8n Chatbot). How can I help you regarding your trip or local guide bookings?',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    },
   ]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -45,10 +60,10 @@ export default function AiRecommendScreen() {
       id: Date.now().toString(),
       sender: 'user',
       text: text.trim(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
-    setMessages(prev => [...prev, userMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInputText('');
     setLoading(true);
 
@@ -60,137 +75,174 @@ export default function AiRecommendScreen() {
         id: (Date.now() + 1).toString(),
         sender: 'bot',
         text: data?.response || data?.message || 'Tôi đã ghi nhận yêu cầu của bạn.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setMessages(prev => [...prev, botMsg]);
-    } catch (err: any) {
+      setMessages((prev) => [...prev, botMsg]);
+    } catch {
       const errorMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         sender: 'bot',
         text: 'Rất tiếc, đã có lỗi kết nối. Vui lòng thử lại sau.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setMessages(prev => [...prev, errorMsg]);
+      setMessages((prev) => [...prev, errorMsg]);
     } finally {
       setLoading(false);
       setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
     }
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <IconButton icon="arrow-left" onPress={() => router.back()} />
-        <View style={styles.headerTitleGroup}>
-          <Text style={styles.headerTitle}>🤖 n8n Support Chatbot</Text>
-          <Text style={styles.headerSub}>Trợ lý Hỗ trợ Du lịch 24/7</Text>
-        </View>
-        <Chip compact style={{ backgroundColor: Colors.primaryLight }} textStyle={{ fontSize: 10, color: Colors.primaryDark, fontWeight: 'bold' }}>
-          n8n Online
-        </Chip>
-      </View>
+  const canSend = !loading && Boolean(inputText.trim());
 
-      <KeyboardAvoidingView
-        style={styles.chatArea}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          ref={scrollViewRef}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+  return (
+    <Screen
+      keyboardAvoiding
+      edges={['top', 'bottom', 'left', 'right']}
+      header={
+        <GlassHeader
+          onBack={() => router.back()}
+          title="n8n Support Chatbot"
+          subtitle="Trợ lý Hỗ trợ Du lịch 24/7"
+          rightSlot={<Badge label="n8n Online" tone="success" dot size="sm" />}
+        />
+      }
+      footer={
+        <View
+          className="flex-row items-center gap-2.5 px-screen-x py-3"
+          style={{
+            backgroundColor: palette.surface,
+            borderTopWidth: 1,
+            borderTopColor: palette.border,
+          }}
         >
-          {/* Quick FAQ Chips */}
-          <Text style={styles.faqLabel}>💡 Câu hỏi phổ biến:</Text>
-          <View style={styles.faqContainer}>
-            {FAQ_CHIPS.map((faq, idx) => (
-              <Chip
-                key={idx}
-                onPress={() => sendMessage(faq)}
-                style={styles.faqChip}
-                textStyle={{ fontSize: 12 }}
-              >
-                {faq}
-              </Chip>
-            ))}
+          <View
+            className="flex-1 flex-row items-center rounded-control px-3.5 h-12"
+            style={{
+              backgroundColor: palette.surfaceRaised,
+              borderWidth: 1,
+              borderColor: palette.borderStrong,
+            }}
+          >
+            <TextInput
+              placeholder="Nhập câu hỏi hỗ trợ..."
+              placeholderTextColor={palette.subtle}
+              value={inputText}
+              onChangeText={setInputText}
+              onSubmitEditing={() => void sendMessage()}
+              returnKeyType="send"
+              className="flex-1"
+              style={[typography.body, { color: palette.foreground, paddingVertical: 0 }]}
+            />
           </View>
 
-          {/* Chat Messages */}
-          {messages.map(msg => (
-            <View
-              key={msg.id}
-              style={[
-                styles.messageBubbleContainer,
-                msg.sender === 'user' ? styles.userBubbleContainer : styles.botBubbleContainer
-              ]}
-            >
-              {msg.sender === 'bot' && (
-                <Avatar.Icon size={34} icon="robot" style={{ backgroundColor: Colors.primary }} color="#fff" />
-              )}
-              <View style={[styles.bubble, msg.sender === 'user' ? styles.userBubble : styles.botBubble]}>
-                <Text style={msg.sender === 'user' ? styles.userText : styles.botText}>{msg.text}</Text>
-                <Text style={styles.timeText}>{msg.timestamp}</Text>
-              </View>
-            </View>
-          ))}
-
-          {loading && (
-            <View style={styles.typingContainer}>
-              <ActivityIndicator size="small" color={Colors.primary} />
-              <Text style={styles.typingText}>n8n Bot đang soạn tin nhắn...</Text>
-            </View>
-          )}
-        </ScrollView>
-
-        {/* Input Bar */}
-        <View style={styles.inputBar}>
-          <TextInput
-            placeholder="Nhập câu hỏi hỗ trợ..."
-            value={inputText}
-            onChangeText={setInputText}
-            mode="outlined"
-            style={styles.textInput}
-            outlineColor={Colors.border}
-            activeOutlineColor={Colors.primary}
-            onSubmitEditing={() => sendMessage()}
-          />
-          <IconButton
-            icon="send"
-            mode="contained"
-            containerColor={Colors.primary}
-            iconColor="#fff"
-            size={24}
-            onPress={() => sendMessage()}
-            disabled={loading || !inputText.trim()}
-          />
+          <PressableScale
+            onPress={() => void sendMessage()}
+            disabled={!canSend}
+            haptic="medium"
+            accessibilityLabel="Send message"
+            className="h-12 w-12 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: canSend ? palette.primaryRole : palette.neutral[300],
+              opacity: canSend ? 1 : 0.6,
+            }}
+          >
+            <Send size={18} color={palette.onHero} strokeWidth={2} />
+          </PressableScale>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      }
+    >
+      <ScrollView
+        ref={scrollViewRef}
+        contentContainerStyle={{
+          paddingHorizontal: spacing.screenX,
+          paddingTop: spacing.base,
+          paddingBottom: spacing.lg,
+        }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Quick FAQ Chips */}
+        <View className="mb-4 gap-2">
+          <View className="flex-row items-center gap-1.5">
+            <Sparkles size={14} color={palette.accentRole} strokeWidth={2} />
+            <Text className="text-caption font-semibold text-muted-foreground">
+              Câu hỏi phổ biến
+            </Text>
+          </View>
+          <View className="flex-row flex-wrap gap-2">
+            {FAQ_CHIPS.map((faq, idx) => (
+              <Badge
+                key={idx}
+                label={faq}
+                tone="outline"
+                size="md"
+                onPress={() => void sendMessage(faq)}
+              />
+            ))}
+          </View>
+        </View>
+
+        {/* Chat Messages */}
+        <View className="gap-3">
+          {messages.map((msg) => {
+            const isUser = msg.sender === 'user';
+            return (
+              <View
+                key={msg.id}
+                className="flex-row items-end gap-2"
+                style={{ justifyContent: isUser ? 'flex-end' : 'flex-start' }}
+              >
+                {!isUser ? <IconTile icon={Bot} tone="primary" size="sm" shape="round" /> : null}
+                <View
+                  style={{
+                    maxWidth: '80%',
+                    padding: 13,
+                    borderRadius: radius.lg,
+                    borderBottomRightRadius: isUser ? 4 : radius.lg,
+                    borderBottomLeftRadius: isUser ? radius.lg : 4,
+                    backgroundColor: isUser ? palette.primaryRole : palette.surfaceRaised,
+                    borderWidth: isUser ? 0 : 1,
+                    borderColor: palette.border,
+                  }}
+                >
+                  <Text
+                    style={[
+                      typography.callout,
+                      { color: isUser ? palette.onHero : palette.foreground },
+                    ]}
+                  >
+                    {msg.text}
+                  </Text>
+                  <Text
+                    className="mt-1 self-end"
+                    style={[
+                      typography.overline,
+                      typography.numeric,
+                      {
+                        fontSize: 10,
+                        letterSpacing: 0.2,
+                        textTransform: 'none',
+                        color: isUser ? palette.primary[100] : palette.subtle,
+                      },
+                    ]}
+                  >
+                    {msg.timestamp}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+
+          {loading ? (
+            <View className="flex-row items-center gap-2 py-1">
+              <ActivityIndicator size="small" color={palette.primaryRole} />
+              <Text className="text-caption text-muted-foreground">
+                n8n Bot đang soạn tin nhắn...
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingRight: 16, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  headerTitleGroup: { flex: 1 },
-  headerTitle: { fontSize: 17, fontWeight: 'bold', color: Colors.text },
-  headerSub: { fontSize: 11, color: Colors.textSecondary },
-  chatArea: { flex: 1 },
-  scrollContent: { padding: 16 },
-  faqLabel: { fontSize: 12, fontWeight: 'bold', color: Colors.textSecondary, marginBottom: 8 },
-  faqContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 16 },
-  faqChip: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
-  messageBubbleContainer: { flexDirection: 'row', marginBottom: 14, gap: 8, alignItems: 'flex-end' },
-  userBubbleContainer: { justifyContent: 'flex-end' },
-  botBubbleContainer: { justifyContent: 'flex-start' },
-  bubble: { maxWidth: '80%', padding: 12, borderRadius: 16 },
-  userBubble: { backgroundColor: Colors.primary, borderBottomRightRadius: 2 },
-  botBubble: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderBottomLeftRadius: 2 },
-  userText: { color: '#fff', fontSize: 14, lineHeight: 20 },
-  botText: { color: Colors.text, fontSize: 14, lineHeight: 20 },
-  timeText: { fontSize: 10, color: Colors.textSecondary, alignSelf: 'flex-end', marginTop: 4 },
-  typingContainer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 12 },
-  typingText: { fontSize: 12, color: Colors.textSecondary },
-  inputBar: { flexDirection: 'row', alignItems: 'center', padding: 10, paddingHorizontal: 16, backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border, gap: 8 },
-  textInput: { flex: 1, backgroundColor: Colors.surface, height: 46 }
-});
