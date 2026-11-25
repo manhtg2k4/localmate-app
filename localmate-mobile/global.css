@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Primary Scale — Deep Jade Emerald */
+    --color-primary-50: 236 253 245;
+    --color-primary-100: 209 250 229;
+    --color-primary-200: 167 243 208;
+    --color-primary-300: 110 231 183;
+    --color-primary-400: 52 211 153;
+    --color-primary-500: 16 185 129;
+    --color-primary-600: 5 150 105;
+    --color-primary-700: 4 120 87;
+    --color-primary-800: 6 95 70;
+    --color-primary-900: 6 78 59;
+    --color-primary-950: 2 44 34;
+
+    /* Accent Scale — Warm Terracotta Amber */
+    --color-accent-50: 255 251 235;
+    --color-accent-100: 254 243 199;
+    --color-accent-400: 251 191 36;
+    --color-accent-500: 245 158 11;
+    --color-accent-600: 217 119 6;
+    --color-accent-700: 180 83 9;
+
+    /* Neutral Scale — Warm Stone */
+    --color-neutral-50: 246 247 245;
+    --color-neutral-100: 236 238 235;
+    --color-neutral-200: 223 227 221;
+    --color-neutral-300: 199 206 198;
+    --color-neutral-400: 148 163 155;
+    --color-neutral-500: 100 116 110;
+    --color-neutral-600: 71 85 80;
+    --color-neutral-700: 46 58 54;
+    --color-neutral-800: 30 41 37;
+    --color-neutral-900: 18 26 24;
+    --color-neutral-950: 11 17 16;
+
+    /* 4 Surface Levels (Light) */
+    --color-background: 246 247 245;
+    --color-surface: 255 255 255;
+    --color-surface-raised: 255 255 255;
+    --color-surface-overlay: 255 255 255;
+
+    /* Text Tokens (WCAG AA >= 4.5:1) */
+    --color-foreground: 15 23 20;
+    --color-muted-foreground: 82 96 90;
+    --color-subtle: 117 130 124;
+
+    /* Role & Semantic Tokens */
+    --color-primary: 5 150 105;
+    --color-primary-foreground: 255 255 255;
+    --color-accent: 217 119 6;
+    --color-accent-foreground: 255 255 255;
+    --color-success: 5 150 105;
+    --color-warning: 217 119 6;
+    --color-danger: 220 38 38;
+    --color-info: 2 132 199;
+
+    /* Borders & Glass */
+    --color-border: 15 23 20;
+    --color-border-alpha: 0.08;
+    --color-border-strong-alpha: 0.14;
+    --color-glass-bg: 255 255 255;
+    --color-glass-solid: 255 255 255;
+  }
+
+  .dark:root {
+    /* 4 Surface Levels (Dark — Deep Moss, never #000) */
+    --color-background: 11 17 16;
+    --color-surface: 18 26 24;
+    --color-surface-raised: 24 35 32;
+    --color-surface-overlay: 32 46 42;
+
+    /* Text Tokens (WCAG AA >= 4.5:1 on #0B1110 / #182320) */
+    --color-foreground: 242 245 243;
+    --color-muted-foreground: 160 174 168;
+    --color-subtle: 113 128 122;
+
+    /* Role & Semantic Tokens (Dark tuned) */
+    --color-primary: 16 185 129;
+    --color-primary-foreground: 2 44 34;
+    --color-accent: 245 158 11;
+    --color-accent-foreground: 26 17 2;
+    --color-success: 52 211 153;
+    --color-warning: 251 191 36;
+    --color-danger: 248 113 113;
+    --color-info: 56 189 248;
+
+    /* Borders & Glass */
+    --color-border: 255 255 255;
+    --color-border-alpha: 0.09;
+    --color-border-strong-alpha: 0.16;
+    --color-glass-bg: 18 26 24;
+    --color-glass-solid: 24 35 32;
+  }
+}
