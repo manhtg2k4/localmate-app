@@ -1,268 +1,595 @@
-import React, { useState, useEffect } from 'react';
-import { View, ScrollView, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
-import { Text, Card, Button, Avatar, Searchbar } from 'react-native-paper';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { FlatList, Image, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
+import {
+  Bike,
+  Compass,
+  Footprints,
+  Landmark,
+  Languages,
+  MapPin,
+  Navigation,
+  Search,
+  Sparkles,
+  Star,
+  User as UserIcon,
+  Utensils,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { locationService } from '../../services/location.service';
 import { guideService } from '../../services/guide.service';
-import { calculateDistance, formatDistance, DEFAULT_HANOI_COORDS } from '../../utils/geo';
-import { Colors } from '../../constants/colors';
+import { calculateDistance, DEFAULT_HANOI_COORDS, formatDistance } from '../../utils/geo';
+import { radius, spacing, typography, useAppTheme, withAlpha } from '../../lib/theme';
+import {
+  AnimatedEntry,
+  Badge,
+  BentoGrid,
+  BentoTile,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  HeroCard,
+  IconTile,
+  PressableScale,
+  Screen,
+  SectionHeader,
+  SkeletonCard,
+  SkeletonListItem,
+  Sparkline,
+  type IconTone,
+} from '../../components/ui';
+
+interface TourServiceItem {
+  id: string;
+  name: string;
+  category: string;
+  icon: LucideIcon;
+  tone: IconTone;
+}
+
+const ACTIVITY_SPARKLINE = [18, 22, 20, 29, 27, 36, 42];
+
+function stripLeadingEmoji(label: string): string {
+  return label.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\u200D]+\s*/gu, '').trim();
+}
+
+const DestinationCard = memo(function DestinationCard({
+  item,
+  onPress,
+}: {
+  item: any;
+  onPress: () => void;
+}) {
+  const { palette, isDark } = useAppTheme();
+
+  return (
+    <Card
+      variant="raised"
+      padding="none"
+      noShadow
+      onPress={onPress}
+      className="w-[216px] mr-3"
+      accessibilityLabel={item.name}
+    >
+      <View className="relative">
+        <Image
+          source={{ uri: item.images?.[0] || `https://picsum.photos/320/200?random=${item._id}` }}
+          className="h-[132px] w-full"
+          resizeMode="cover"
+        />
+        <View
+          className="absolute right-2.5 top-2.5 flex-row items-center gap-1 rounded-full px-2 py-1"
+          style={{
+            backgroundColor: withAlpha(palette.neutral[950], isDark ? 0.72 : 0.64),
+          }}
+        >
+          <Star size={12} color={palette.accent[400]} fill={palette.accent[400]} strokeWidth={2} />
+          <Text
+            style={[
+              typography.caption,
+              typography.numeric,
+              { color: palette.onHero, fontSize: 12 },
+            ]}
+          >
+            {item.ratingAvg?.toFixed(1) || '4.8'}
+          </Text>
+        </View>
+      </View>
+
+      <View className="p-3.5 gap-1.5">
+        <Text
+          numberOfLines={1}
+          style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+        >
+          {item.name}
+        </Text>
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1 flex-1">
+            <MapPin size={13} color={palette.subtle} strokeWidth={1.9} />
+            <Text numberOfLines={1} className="text-caption text-muted-foreground flex-1">
+              {item.city}
+            </Text>
+          </View>
+          <Badge label={item.priceRange || 'Free'} tone="neutral" size="sm" />
+        </View>
+      </View>
+    </Card>
+  );
+});
+
+const GuideListCard = memo(function GuideListCard({
+  guide,
+  distanceLabel,
+  toursLabel,
+  perHourLabel,
+  bookLabel,
+  onPressGuide,
+  onPressBook,
+  isLast,
+}: {
+  guide: any;
+  distanceLabel: string;
+  toursLabel: string;
+  perHourLabel: string;
+  bookLabel: string;
+  onPressGuide: () => void;
+  onPressBook: () => void;
+  isLast: boolean;
+}) {
+  const { palette, isDark } = useAppTheme();
+  const fullName = guide.userId?.fullName || 'Local Guide';
+  const avatarUri = guide.userId?.avatar || `https://i.pravatar.cc/150?u=${guide._id}`;
+
+  return (
+    <View>
+      <PressableScale
+        onPress={onPressGuide}
+        scaleTo={0.985}
+        haptic="light"
+        accessibilityLabel={fullName}
+        className="p-4"
+      >
+        <View className="flex-row items-center gap-3">
+          <View className="relative">
+            <Image
+              source={{ uri: avatarUri }}
+              className="h-12 w-12 rounded-full"
+              style={{ backgroundColor: isDark ? palette.neutral[800] : palette.neutral[200] }}
+            />
+            <View
+              style={{
+                position: 'absolute',
+                right: 0,
+                bottom: 0,
+                width: 12,
+                height: 12,
+                borderRadius: radius.full,
+                backgroundColor: palette.success,
+                borderWidth: 2,
+                borderColor: palette.surfaceRaised,
+              }}
+            />
+          </View>
+
+          <View className="flex-1">
+            <View className="flex-row items-center justify-between gap-2">
+              <Text
+                numberOfLines={1}
+                className="flex-1"
+                style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+              >
+                {fullName}
+              </Text>
+              <View className="flex-row items-baseline">
+                <Text
+                  style={[
+                    typography.headline,
+                    typography.numeric,
+                    { color: palette.primaryRole },
+                  ]}
+                >
+                  ${guide.hourlyRate || 25}
+                </Text>
+                <Text className="text-caption text-muted-foreground">{perHourLabel}</Text>
+              </View>
+            </View>
+
+            <View className="mt-1 flex-row items-center gap-2">
+              <View className="flex-row items-center gap-1">
+                <Star size={13} color={palette.accentRole} fill={palette.accentRole} strokeWidth={2} />
+                <Text
+                  style={[
+                    typography.caption,
+                    typography.numeric,
+                    { color: palette.foreground },
+                  ]}
+                >
+                  {guide.ratingAvg?.toFixed(1) || '4.9'}
+                </Text>
+              </View>
+              <Text className="text-caption text-subtle">·</Text>
+              <Text
+                className="text-caption text-muted-foreground"
+                style={typography.numeric}
+              >
+                {guide.totalTours || 48} {toursLabel}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View className="mt-3 flex-row items-center justify-between gap-2">
+          <View className="flex-row flex-wrap items-center gap-1.5 flex-1">
+            <Badge label={distanceLabel} tone="primary" icon={Navigation} dot size="sm" />
+            {guide.languages?.slice(0, 2).map((lang: string) => (
+              <Badge key={lang} label={lang} tone="neutral" icon={Languages} size="sm" />
+            ))}
+          </View>
+          <Button
+            variant="primary"
+            size="sm"
+            fullWidth={false}
+            onPress={onPressBook}
+          >
+            {bookLabel}
+          </Button>
+        </View>
+      </PressableScale>
+      {!isLast ? <Divider inset /> : null}
+    </View>
+  );
+});
 
 export default function HomeScreen() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const [searchQuery, setSearchQuery] = useState('');
+  const { palette, typography: typo } = useAppTheme();
+
+  const [searchQuery] = useState('');
   const [locations, setLocations] = useState<any[]>([]);
   const [guides, setGuides] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [userCoords, setUserCoords] = useState(DEFAULT_HANOI_COORDS);
 
-  useEffect(() => {
-    getUserLocation();
-    loadData();
-  }, []);
-
-  const getUserLocation = async () => {
+  const loadData = useCallback(async () => {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const loc = await Location.getCurrentPositionAsync({});
-        setUserCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
-      }
-    } catch (err) {
-      console.log('Location permission fallback to default');
-    }
-  };
-
-  const loadData = async () => {
-    try {
+      let failedCount = 0;
       const [locData, guideData] = await Promise.all([
-        locationService.list({ page: 1, limit: 6 }).catch(() => ({ data: [] })),
-        guideService.list({ page: 1, limit: 5, sortBy: 'rating' }).catch(() => ({ data: [] }))
+        locationService.list({ page: 1, limit: 6 }).catch(() => {
+          failedCount += 1;
+          return { data: [] };
+        }),
+        guideService.list({ page: 1, limit: 5, sortBy: 'rating' }).catch(() => {
+          failedCount += 1;
+          return { data: [] };
+        }),
       ]);
       setLocations(locData?.data || []);
       setGuides(guideData?.data || []);
+      setLoadError(failedCount === 2);
     } catch (err) {
       console.error(err);
+      setLoadError(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
-  const TOUR_SERVICES = [
-    { id: 'scooter', name: t('serviceScooter'), color: Colors.primaryLight, category: 'CULTURE' },
-    { id: 'food', name: t('serviceFood'), color: '#FEF3C7', category: 'FOOD' },
-    { id: 'culture', name: t('serviceCulture'), color: '#EEF2FF', category: 'CULTURE' },
-    { id: 'walking', name: t('serviceWalking'), color: '#FFE4E6', category: 'NATURE' },
-    { id: 'ai', name: t('serviceAI'), color: '#E0F2FE', category: 'AI' },
-    { id: 'places', name: t('servicePlaces'), color: '#F3E8FF', category: 'ALL' },
-  ];
+  useEffect(() => {
+    let active = true;
+    Location.requestForegroundPermissionsAsync()
+      .then(({ status }) => (status === 'granted' ? Location.getCurrentPositionAsync({}) : null))
+      .then((loc) => {
+        if (loc && active) {
+          setUserCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+        }
+      })
+      .catch(() => {
+        console.log('Location permission fallback to default');
+      });
 
-  const handleServiceClick = (service: any) => {
+    Promise.resolve().then(() => {
+      if (active) void loadData();
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [loadData]);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadData();
+  }, [loadData]);
+
+  const TOUR_SERVICES: TourServiceItem[] = useMemo(
+    () => [
+      { id: 'scooter', name: stripLeadingEmoji(t('serviceScooter')), category: 'CULTURE', icon: Bike, tone: 'primary' },
+      { id: 'food', name: stripLeadingEmoji(t('serviceFood')), category: 'FOOD', icon: Utensils, tone: 'accent' },
+      { id: 'culture', name: stripLeadingEmoji(t('serviceCulture')), category: 'CULTURE', icon: Landmark, tone: 'info' },
+      { id: 'walking', name: stripLeadingEmoji(t('serviceWalking')), category: 'NATURE', icon: Footprints, tone: 'success' },
+      { id: 'ai', name: stripLeadingEmoji(t('serviceAI')), category: 'AI', icon: Sparkles, tone: 'accent' },
+      { id: 'places', name: stripLeadingEmoji(t('servicePlaces')), category: 'ALL', icon: Compass, tone: 'primary' },
+    ],
+    [t],
+  );
+
+  const quickServices = TOUR_SERVICES.slice(0, 4);
+  const walkingService = TOUR_SERVICES[3];
+  const aiServiceItem = TOUR_SERVICES[4];
+
+  const handleServiceClick = useCallback((service: TourServiceItem) => {
     if (service.id === 'ai') {
       router.push('/(tourist)/ai-recommend');
     } else {
       router.push(`/(tourist)/locations?category=${service.category}` as any);
     }
-  };
+  }, []);
 
-  // Helper to compute distance to guide
-  const getGuideDistance = (index: number) => {
-    // Generate deterministic simulated coords around user location for guides
-    const latOffset = (index * 0.008) - 0.005;
-    const lngOffset = (index * 0.006) - 0.004;
-    const dist = calculateDistance(userCoords.lat, userCoords.lng, userCoords.lat + latOffset, userCoords.lng + lngOffset);
-    return formatDistance(dist);
-  };
+  const getGuideDistance = useCallback(
+    (index: number) => {
+      const latOffset = index * 0.008 - 0.005;
+      const lngOffset = index * 0.006 - 0.004;
+      const dist = calculateDistance(
+        userCoords.lat,
+        userCoords.lng,
+        userCoords.lat + latOffset,
+        userCoords.lng + lngOffset,
+      );
+      return formatDistance(dist);
+    },
+    [userCoords.lat, userCoords.lng],
+  );
+
+  const firstName = user?.fullName?.trim().split(/\s+/).slice(-1)[0] || '';
+  const isAllEmpty = !loading && !loadError && locations.length === 0 && guides.length === 0;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Ocean Emerald Header Banner */}
-        <LinearGradient
-          colors={[Colors.primaryDark, Colors.primary]}
-          style={styles.headerBanner}
-        >
-          <View style={styles.headerTop}>
-            <View>
-              <Text style={styles.locationTag}>{t('currentLocation')}</Text>
-              <Text style={styles.locationText}>Hồ Hoàn Kiếm, Hà Nội 🇻🇳</Text>
+    <Screen scroll hasTabBar refreshing={refreshing} onRefresh={handleRefresh}>
+      {/* Top Greeting & Avatar Header */}
+      <AnimatedEntry index={0} className="px-screen-x pt-2 pb-4">
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="flex-1">
+            <View className="flex-row items-center gap-1.5">
+              <MapPin size={14} color={palette.primaryRole} strokeWidth={2.1} />
+              <Text numberOfLines={1} style={[typo.overline, { color: palette.primaryRole }]}>
+                {stripLeadingEmoji(t('currentLocation'))}
+              </Text>
             </View>
-            <TouchableOpacity onPress={() => router.push('/(tourist)/profile')}>
-              <Avatar.Icon size={40} icon="account" style={styles.avatarIcon} color={Colors.primary} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Interactive Search Bar */}
-          <TouchableOpacity onPress={() => router.push('/(tourist)/locations')} activeOpacity={0.9}>
-            <Searchbar
-              placeholder={t('searchPlaceholder')}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              style={styles.searchBar}
-              iconColor={Colors.primary}
-              editable={false}
-              pointerEvents="none"
-            />
-          </TouchableOpacity>
-        </LinearGradient>
-
-        {/* Tour Experience Service Grid */}
-        <View style={styles.servicesContainer}>
-          <View style={styles.servicesGrid}>
-            {TOUR_SERVICES.map(service => (
-              <TouchableOpacity
-                key={service.id}
-                style={[styles.serviceItem, { backgroundColor: service.color }]}
-                onPress={() => handleServiceClick(service)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.serviceText}>{service.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* AI Tour Recommendation Card Banner */}
-        <Card style={styles.aiCard} onPress={() => router.push('/(tourist)/ai-recommend')}>
-          <Card.Content style={styles.aiContent}>
-            <View style={styles.aiHeader}>
-              <Text style={styles.aiBadge}>{t('smartAssistant')}</Text>
-              <Text style={styles.aiTitle}>{t('aiTravelAdvisor')}</Text>
-            </View>
-            <Text style={styles.aiSub}>{t('aiDesc')}</Text>
-            <Button
-              mode="contained"
-              onPress={() => router.push('/(tourist)/ai-recommend')}
-              buttonColor={Colors.primary}
-              textColor="#FFFFFF"
-              style={styles.aiBtn}
+            <Text
+              numberOfLines={1}
+              className="mt-1"
+              style={[typo.title2, { color: palette.foreground }]}
             >
-              {t('getRecommendations')}
-            </Button>
-          </Card.Content>
-        </Card>
-
-        {/* Popular Destinations */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{t('popularDestinations')}</Text>
-            <TouchableOpacity onPress={() => router.push('/(tourist)/locations')}>
-              <Text style={styles.seeAll}>{t('seeAll')}</Text>
-            </TouchableOpacity>
+              {firstName ? `${firstName} · Hồ Hoàn Kiếm` : 'Hồ Hoàn Kiếm, Hà Nội'}
+            </Text>
           </View>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={locations}
-            keyExtractor={item => item._id}
-            contentContainerStyle={styles.horizontalList}
-            renderItem={({ item }) => (
-              <Card style={styles.locationCard} onPress={() => router.push(`/(tourist)/location/${item._id}`)}>
-                <Card.Cover
-                  source={{ uri: item.images?.[0] || 'https://picsum.photos/300/200?random=' + item._id }}
-                  style={styles.locationImg}
-                />
-                <Card.Content style={styles.locationContent}>
-                  <Text style={styles.locationName} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.locationCity}>📍 {item.city}</Text>
-                  <View style={styles.locationMeta}>
-                    <Text style={styles.ratingText}>⭐ {item.ratingAvg?.toFixed(1) || '4.8'}</Text>
-                    <Text style={styles.priceChip}>{item.priceRange || 'Miễn phí'}</Text>
-                  </View>
-                </Card.Content>
-              </Card>
+
+          <PressableScale
+            onPress={() => router.push('/(tourist)/profile')}
+            haptic="light"
+            accessibilityLabel={t('navProfile')}
+            className="h-11 w-11 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: palette.surfaceRaised,
+              borderWidth: 1,
+              borderColor: palette.border,
+            }}
+          >
+            {user?.avatarUrl ? (
+              <Image source={{ uri: user.avatarUrl }} className="h-11 w-11 rounded-full" />
+            ) : (
+              <UserIcon size={20} color={palette.foreground} strokeWidth={1.9} />
             )}
-          />
+          </PressableScale>
         </View>
+      </AnimatedEntry>
 
-        {/* Top Local Guides with GPS Distance */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{t('featuredGuides')}</Text>
-            <TouchableOpacity onPress={() => router.push('/(tourist)/guides')}>
-              <Text style={styles.seeAll}>{t('seeAll')}</Text>
-            </TouchableOpacity>
-          </View>
-          {guides.map((guide, idx) => (
-            <Card key={guide._id} style={styles.guideCard} onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}>
-              <Card.Title
-                title={guide.userId?.fullName || 'Local Guide'}
-                subtitle={`⭐ ${guide.ratingAvg?.toFixed(1) || '4.9'} (${guide.totalTours || 48} ${t('tours')}) · $${guide.hourlyRate || 25}${t('perHour')}`}
-                left={(props) => (
-                  <Avatar.Image
-                    {...props}
-                    source={{ uri: guide.userId?.avatar || 'https://i.pravatar.cc/150?u=' + guide._id }}
-                  />
-                )}
-                right={() => (
-                  <Button
-                    mode="contained"
-                    buttonColor={Colors.primary}
-                    compact
-                    onPress={() => router.push(`/(tourist)/booking/create?guideId=${guide._id}`)}
-                    style={styles.bookBtn}
-                  >
-                    {t('book')}
-                  </Button>
-                )}
-              />
-              <Card.Content style={styles.guideContent}>
-                <View style={styles.guideLangs}>
-                  <Text style={styles.onlineBadge}>🟢 Cách bạn {getGuideDistance(idx + 1)}</Text>
-                  {guide.languages?.slice(0, 3).map((lang: string) => (
-                    <Text key={lang} style={styles.langChip}>🗣️ {lang}</Text>
-                  ))}
-                </View>
-              </Card.Content>
-            </Card>
+      {/* Hero Option A — Concierge Explorer */}
+      <AnimatedEntry index={1} className="px-screen-x">
+        <HeroCard
+          eyebrow={stripLeadingEmoji(t('smartAssistant'))}
+          title={t('whereToExplore')}
+          subtitle={t('aiDesc')}
+          ctaLabel={t('getRecommendations')}
+          ctaIcon={Sparkles}
+          onCtaPress={() => router.push('/(tourist)/ai-recommend')}
+        >
+          <PressableScale
+            onPress={() => router.push('/(tourist)/locations')}
+            haptic="light"
+            accessibilityLabel={t('searchPlaceholder')}
+            className="flex-row items-center gap-2.5 rounded-control px-3.5 h-12"
+            style={{
+              backgroundColor: withAlpha(palette.onHero, 0.16),
+              borderWidth: 1,
+              borderColor: withAlpha(palette.onHero, 0.24),
+            }}
+          >
+            <Search size={18} color={palette.onHero} strokeWidth={2} />
+            <Text
+              numberOfLines={1}
+              className="flex-1"
+              style={[typo.callout, { color: withAlpha(palette.onHero, 0.9) }]}
+            >
+              {searchQuery || t('searchPlaceholder')}
+            </Text>
+          </PressableScale>
+        </HeroCard>
+      </AnimatedEntry>
+
+      {/* Quick Actions Row (4 IconTiles) */}
+      <AnimatedEntry index={2} className="px-screen-x mt-6">
+        <View className="flex-row justify-between gap-2">
+          {quickServices.map((service) => (
+            <PressableScale
+              key={service.id}
+              onPress={() => handleServiceClick(service)}
+              haptic="light"
+              accessibilityLabel={service.name}
+              className="flex-1 items-center gap-2 rounded-lg py-2"
+            >
+              <IconTile icon={service.icon} tone={service.tone} size="lg" shape="squircle" />
+              <Text
+                numberOfLines={2}
+                className="text-center text-caption font-medium text-foreground px-0.5"
+              >
+                {service.name}
+              </Text>
+            </PressableScale>
           ))}
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </AnimatedEntry>
+
+      {/* Asymmetric Bento Grid */}
+      <AnimatedEntry index={3} className="px-screen-x mt-section-gap">
+        <BentoGrid>
+          <BentoTile
+            span="2x1"
+            icon={Navigation}
+            iconTone="primary"
+            label={stripLeadingEmoji(t('featuredGuides'))}
+            title={t('searchingGuides')}
+            value={guides.length > 0 ? `${guides.length}+` : '24/7'}
+            subtitle={t('radarSub')}
+            trend="GPS Live"
+            trendTone="success"
+            onPress={() => router.push('/(tourist)/matching')}
+          >
+            <View className="mt-1 flex-row items-center justify-between">
+              <Text className="text-caption font-semibold text-primary">
+                {t('estArrival')}: 3 min
+              </Text>
+              <Sparkline data={ACTIVITY_SPARKLINE} width={112} height={34} />
+            </View>
+          </BentoTile>
+
+          <BentoTile
+            span="1x1"
+            icon={walkingService.icon}
+            iconTone={walkingService.tone}
+            label="City Walk"
+            title={walkingService.name}
+            subtitle={t('popularDestinations')}
+            onPress={() => handleServiceClick(walkingService)}
+          />
+
+          <BentoTile
+            span="1x1"
+            icon={aiServiceItem.icon}
+            iconTone={aiServiceItem.tone}
+            label="n8n Concierge"
+            title={aiServiceItem.name}
+            subtitle={t('tagline')}
+            onPress={() => handleServiceClick(aiServiceItem)}
+          />
+        </BentoGrid>
+      </AnimatedEntry>
+
+      {loadError ? (
+        <View className="px-screen-x mt-section-gap">
+          <Card variant="raised" padding="none">
+            <EmptyState
+              variant="error"
+              title={t('error')}
+              description="Unable to load destinations and local guides right now."
+              actionLabel="Retry"
+              onActionPress={() => {
+                setLoading(true);
+                loadData();
+              }}
+            />
+          </Card>
+        </View>
+      ) : isAllEmpty ? (
+        <View className="px-screen-x mt-section-gap">
+          <Card variant="raised" padding="none">
+            <EmptyState
+              icon={Compass}
+              title={t('popularDestinations')}
+              description={t('noFavoritesSub')}
+              actionLabel={t('explorePlaces')}
+              onActionPress={() => router.push('/(tourist)/locations')}
+            />
+          </Card>
+        </View>
+      ) : (
+        <>
+          {/* Popular Destinations Carousel */}
+          <AnimatedEntry index={4} className="mt-section-gap">
+            <SectionHeader
+              title={t('popularDestinations')}
+              actionLabel={stripLeadingEmoji(t('seeAll').replace('→', ''))}
+              onActionPress={() => router.push('/(tourist)/locations')}
+              className="px-screen-x mb-3"
+            />
+            {loading ? (
+              <View className="flex-row px-screen-x gap-3">
+                <View className="w-[216px]">
+                  <SkeletonCard height={206} />
+                </View>
+                <View className="w-[216px]">
+                  <SkeletonCard height={206} />
+                </View>
+              </View>
+            ) : (
+              <FlatList
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                data={locations}
+                keyExtractor={(item) => item._id}
+                contentContainerStyle={{ paddingHorizontal: spacing.screenX }}
+                renderItem={({ item }) => (
+                  <DestinationCard
+                    item={item}
+                    onPress={() => router.push(`/(tourist)/location/${item._id}`)}
+                  />
+                )}
+              />
+            )}
+          </AnimatedEntry>
+
+          {/* Featured Local Guides Grouped Card */}
+          <AnimatedEntry index={5} className="px-screen-x mt-section-gap">
+            <SectionHeader
+              title={t('featuredGuides')}
+              actionLabel={stripLeadingEmoji(t('seeAll').replace('→', ''))}
+              onActionPress={() => router.push('/(tourist)/guides')}
+              className="mb-3"
+            />
+            {loading ? (
+              <View className="gap-3">
+                <SkeletonListItem />
+                <SkeletonListItem />
+                <SkeletonListItem />
+              </View>
+            ) : (
+              <Card variant="raised" padding="none">
+                {guides.map((guide, idx) => (
+                  <GuideListCard
+                    key={guide._id}
+                    guide={guide}
+                    distanceLabel={getGuideDistance(idx + 1)}
+                    toursLabel={t('tours')}
+                    perHourLabel={t('perHour')}
+                    bookLabel={t('book')}
+                    isLast={idx === guides.length - 1}
+                    onPressGuide={() => router.push(`/(tourist)/guides/${guide._id}`)}
+                    onPressBook={() => router.push(`/(tourist)/booking/create?guideId=${guide._id}`)}
+                  />
+                ))}
+              </Card>
+            )}
+          </AnimatedEntry>
+        </>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  headerBanner: { padding: 20, paddingTop: 16, paddingBottom: 24, borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  locationTag: { fontSize: 11, fontWeight: 'bold', color: 'rgba(255,255,255,0.85)', textTransform: 'uppercase' },
-  locationText: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 },
-  avatarIcon: { backgroundColor: '#FFFFFF' },
-  searchBar: { backgroundColor: '#FFFFFF', borderRadius: 12, elevation: 2 },
-  servicesContainer: { paddingHorizontal: 16, marginTop: 16 },
-  servicesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
-  serviceItem: { width: '48%', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, marginBottom: 4 },
-  serviceText: { fontWeight: 'bold', fontSize: 14, color: Colors.text },
-  aiCard: { margin: 16, borderLeftWidth: 4, borderLeftColor: Colors.primary, backgroundColor: Colors.surface, elevation: 2 },
-  aiContent: { gap: 6 },
-  aiHeader: { gap: 2 },
-  aiBadge: { fontSize: 11, fontWeight: 'bold', color: Colors.primary, textTransform: 'uppercase' },
-  aiTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.text },
-  aiSub: { fontSize: 13, color: Colors.textSecondary, marginBottom: 8, lineHeight: 18 },
-  aiBtn: { borderRadius: 8 },
-  section: { marginBottom: 16 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 },
-  sectionTitle: { fontSize: 17, fontWeight: 'bold', color: Colors.text },
-  seeAll: { color: Colors.primary, fontSize: 13, fontWeight: '600' },
-  horizontalList: { paddingLeft: 16 },
-  locationCard: { width: 200, marginRight: 12, marginBottom: 8, backgroundColor: Colors.card },
-  locationImg: { height: 120 },
-  locationContent: { paddingTop: 10 },
-  locationName: { fontWeight: 'bold', fontSize: 14, color: Colors.text },
-  locationCity: { fontSize: 12, color: Colors.textSecondary, marginVertical: 2 },
-  locationMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
-  ratingText: { fontWeight: 'bold', color: Colors.accent },
-  priceChip: { backgroundColor: Colors.grayLight, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, fontSize: 11, color: Colors.textSecondary },
-  guideCard: { marginHorizontal: 16, marginBottom: 10, backgroundColor: Colors.card },
-  guideContent: { paddingTop: 0 },
-  bookBtn: { marginRight: 16, borderRadius: 6 },
-  guideLangs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-  onlineBadge: { fontSize: 11, fontWeight: 'bold', color: Colors.primary, backgroundColor: Colors.primaryLight, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  langChip: { backgroundColor: Colors.grayLight, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, fontSize: 11, color: Colors.textSecondary }
-});

@@ -1,28 +1,18 @@
 import { Tabs } from 'expo-router';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '../../constants/colors';
+import { Calendar, Compass, Heart, User } from 'lucide-react-native';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useAppTheme } from '../../lib/theme';
+import { GlassTabBar } from '../../components/ui';
 
 export default function TouristLayout() {
   const { t } = useLanguage();
+  const { palette } = useAppTheme();
 
   return (
     <Tabs
+      tabBar={(props) => <GlassTabBar {...props} activeTintColor={palette.primaryRole} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.gray,
-        tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-        }
       }}
     >
       <Tabs.Screen
@@ -30,8 +20,8 @@ export default function TouristLayout() {
         options={{
           title: t('navExplore'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="compass" size={size || 24} color={color} />
-          )
+            <Compass size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -39,8 +29,8 @@ export default function TouristLayout() {
         options={{
           title: t('navSaved'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="heart-outline" size={size || 24} color={color} />
-          )
+            <Heart size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -48,8 +38,8 @@ export default function TouristLayout() {
         options={{
           title: t('navBookings'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="calendar-multiselect" size={size || 24} color={color} />
-          )
+            <Calendar size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -57,8 +47,8 @@ export default function TouristLayout() {
         options={{
           title: t('navProfile'),
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="account-outline" size={size || 24} color={color} />
-          )
+            <User size={size || 21} color={color} strokeWidth={1.9} />
+          ),
         }}
       />
 
