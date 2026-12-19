@@ -1,6 +1,14 @@
 const errorMiddleware = (err, req, res, next) => {
   console.error('Error:', err);
 
+  // multer: wrong file type / file too large
+  if (err.message === 'Only image files allowed' || err.name === 'MulterError') {
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 5 MB)'
+      : err.name === 'MulterError' ? 'Too many files or unexpected file field'
+      : err.message;
+    return res.status(400).json({ success: false, message });
+  }
+
   if (err.name === 'ValidationError') {
     const errors = Object.values(err.errors).map(e => e.message);
     return res.status(400).json({ success: false, message: 'Validation error', errors });

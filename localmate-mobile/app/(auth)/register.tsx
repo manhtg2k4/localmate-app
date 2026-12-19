@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Compass, Flag, Lock, Mail, User as UserIcon } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { typography, useAppTheme, withAlpha } from '../../lib/theme';
 import {
   AnimatedEntry,
@@ -14,6 +15,7 @@ import {
   PressableScale,
   Screen,
 } from '../../components/ui';
+import { goBack } from '../../lib/navigation';
 
 export default function RegisterScreen() {
   const { palette, isDark } = useAppTheme();
@@ -27,6 +29,7 @@ export default function RegisterScreen() {
   const [fieldError, setFieldError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
+  const { t } = useLanguage();
 
   const update = (key: string, val: string) => {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -36,12 +39,12 @@ export default function RegisterScreen() {
   const handleRegister = async () => {
     if (!form.fullName || !form.email || !form.password) {
       setFieldError('required');
-      Alert.alert('Error', 'Please fill all required fields');
+      Alert.alert(t('common_error'), t('authProfile_fillRequired'));
       return;
     }
     if (form.password.length < 8) {
       setFieldError('passwordLength');
-      Alert.alert('Error', 'Password must be at least 8 characters');
+      Alert.alert(t('common_error'), t('authProfile_passwordMin'));
       return;
     }
     setFieldError('');
@@ -49,7 +52,7 @@ export default function RegisterScreen() {
     try {
       await register(form as any);
     } catch (err: any) {
-      Alert.alert('Registration Failed', err.response?.data?.message || 'Something went wrong');
+      Alert.alert(t('authProfile_registerFailed'), err.response?.data?.message || t('authProfile_somethingWrong'));
     } finally {
       setLoading(false);
     }
@@ -60,7 +63,7 @@ export default function RegisterScreen() {
       scroll
       keyboardAvoiding
       edges={['top', 'bottom', 'left', 'right']}
-      header={<GlassHeader onBack={() => router.back()} title="Create Account" />}
+      header={<GlassHeader onBack={() => goBack('/(auth)/login')} title={t('authProfile_createAccount')} />}
       footer={
         <View
           className="px-screen-x py-3"
@@ -77,12 +80,14 @@ export default function RegisterScreen() {
             disabled={loading}
             onPress={handleRegister}
           >
-            Create Account
+            {t('authProfile_createAccount')}
           </Button>
-          <View className="mt-3 flex-row items-center justify-center gap-1">
-            <Text className="text-caption text-muted-foreground">Already have an account?</Text>
-            <PressableScale onPress={() => router.back()} haptic="light" className="px-1.5 py-0.5">
-              <Text className="text-caption font-bold text-primary">Sign In</Text>
+          <View className="mt-3 flex-row flex-wrap items-center justify-center gap-1">
+            <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+              {t('authProfile_haveAccount')}
+            </Text>
+            <PressableScale onPress={() => goBack('/(auth)/login')} haptic="light" className="px-1.5 py-0.5">
+              <Text className="text-caption font-bold text-primary">{t('signIn')}</Text>
             </PressableScale>
           </View>
         </View>
@@ -90,19 +95,19 @@ export default function RegisterScreen() {
     >
       <View className="px-screen-x pt-4 pb-6 gap-5">
         <AnimatedEntry index={0}>
-          <Text style={[typography.title1, { color: palette.foreground }]}>Join LocalMate today</Text>
-          <Text className="mt-1 text-callout text-muted-foreground">
-            Choose how you want to experience Vietnam.
+          <Text style={[typography.title1, { color: palette.foreground }]}>{t('authProfile_joinToday')}</Text>
+          <Text className="mt-1" style={[typography.callout, { color: palette.mutedForeground }]}>
+            {t('authProfile_chooseHow')}
           </Text>
         </AnimatedEntry>
 
         {/* Role Selector */}
         <AnimatedEntry index={1}>
-          <Text className="mb-2 text-caption font-medium text-muted-foreground">I am a:</Text>
+          <Text className="mb-2 text-caption font-medium text-muted-foreground">{t('authProfile_iAmA')}</Text>
           <View className="flex-row gap-3">
             {[
-              { value: 'TOURIST', label: 'Tourist', sub: 'Explore with locals', icon: UserIcon },
-              { value: 'GUIDE', label: 'Local Guide', sub: 'Host & earn', icon: Compass },
+              { value: 'TOURIST', label: t('authProfile_roleTourist'), sub: t('authProfile_roleTouristSub'), icon: UserIcon },
+              { value: 'GUIDE', label: t('authProfile_roleGuide'), sub: t('authProfile_roleGuideSub'), icon: Compass },
             ].map((item) => {
               const selected = form.role === item.value;
               return (
@@ -138,7 +143,9 @@ export default function RegisterScreen() {
                   >
                     {item.label}
                   </Text>
-                  <Text className="mt-0.5 text-caption text-muted-foreground">{item.sub}</Text>
+                  <Text className="mt-0.5" style={[typography.caption, { color: palette.mutedForeground }]}>
+                    {item.sub}
+                  </Text>
                 </PressableScale>
               );
             })}
@@ -149,20 +156,20 @@ export default function RegisterScreen() {
         <AnimatedEntry index={2}>
           <Card variant="raised" padding="lg" className="gap-4">
             <Input
-              label="Full Name *"
+              label={t('authProfile_fullNameReq')}
               value={form.fullName}
               onChangeText={(v) => update('fullName', v)}
-              placeholder="Nguyen Van A"
+              placeholder={t('authProfile_fullNamePlaceholder')}
               leftIcon={UserIcon}
               error={
                 fieldError === 'required' && !form.fullName
-                  ? 'Full name is required'
+                  ? t('authProfile_fullNameRequired')
                   : undefined
               }
             />
 
             <Input
-              label="Email *"
+              label={t('authProfile_emailReq')}
               value={form.email}
               onChangeText={(v) => update('email', v)}
               placeholder="name@example.com"
@@ -171,32 +178,32 @@ export default function RegisterScreen() {
               leftIcon={Mail}
               error={
                 fieldError === 'required' && !form.email
-                  ? 'Email is required'
+                  ? t('authProfile_emailRequired')
                   : undefined
               }
             />
 
             <Input
-              label="Password * (min 8 chars)"
+              label={t('authProfile_passwordReqLabel')}
               value={form.password}
               onChangeText={(v) => update('password', v)}
-              placeholder="At least 8 characters"
+              placeholder={t('authProfile_passwordPlaceholder')}
               isPassword
               leftIcon={Lock}
               error={
                 fieldError === 'required' && !form.password
-                  ? 'Password is required'
+                  ? t('authProfile_passwordRequired')
                   : fieldError === 'passwordLength'
-                    ? 'Password must be at least 8 characters'
+                    ? t('authProfile_passwordMin')
                     : undefined
               }
             />
 
             <Input
-              label="Nationality (optional)"
+              label={t('authProfile_nationalityOptional')}
               value={form.nationality}
               onChangeText={(v) => update('nationality', v)}
-              placeholder="e.g. Vietnam, USA, France"
+              placeholder={t('authProfile_nationalityPlaceholder')}
               leftIcon={Flag}
             />
           </Card>

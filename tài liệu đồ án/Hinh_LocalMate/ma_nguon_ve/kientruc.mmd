@@ -9,7 +9,7 @@ flowchart TB
     R["REST API /api/v1<br/>JWT, phân quyền, rate limit, Helmet"]
     S["Socket.IO<br/>chat, sự kiện đơn đặt"]
     J["Cron Jobs<br/>tự từ chối đơn, giải ngân escrow"]
-    SV["Services<br/>Payment, AI, Notification, Email"]
+    SV["Services<br/>Payment, Gợi ý, Notification, Email"]
   end
   DB[("MongoDB<br/>12 collection")]
   subgraph EXT["Dịch vụ bên ngoài"]
@@ -17,8 +17,7 @@ flowchart TB
     ST["Stripe<br/>thanh toán"]
     CLD["Cloudinary<br/>lưu ảnh"]
     FCM["Firebase FCM<br/>thông báo đẩy"]
-    AI["Claude API<br/>gợi ý địa điểm"]
-    N8["n8n Webhook<br/>chatbot hỗ trợ"]
+    N8["n8n Workflow<br/>gợi ý địa điểm, chatbot"]
     SM["SMTP<br/>Nodemailer"]
   end
   M -- "HTTPS / JSON" --> R
@@ -33,6 +32,5 @@ flowchart TB
   SV --> ST
   SV --> CLD
   SV --> FCM
-  SV --> AI
   SV --> N8
   SV --> SM

@@ -3,16 +3,18 @@ sequenceDiagram
   participant M as Mobile App
   participant API as Backend API
   participant DB as MongoDB
-  participant AI as Claude API
+  participant N as n8n Workflow
   T->>M: Nhập sở thích, chọn thành phố
   M->>API: POST /ai/recommend {preferences, city}
   API->>DB: Lấy tối đa 50 địa điểm đang hoạt động
   DB-->>API: Danh sách địa điểm
-  API->>AI: Prompt gồm sở thích + danh sách địa điểm (yêu cầu trả JSON)
-  alt AI phản hồi hợp lệ
-    AI-->>API: JSON 5-8 gợi ý kèm lý do
-  else Lỗi, quá thời gian 30s hoặc JSON sai
-    API->>API: Dự phòng: lấy 5 địa điểm đầu danh sách
+  API->>N: Webhook localmate-recommend (sở thích + danh sách địa điểm)
+  alt n8n phản hồi hợp lệ
+    N->>N: Chấm điểm theo danh mục, thẻ, mô tả, đánh giá
+    N-->>API: 5 gợi ý kèm lý do
+    API->>API: Chỉ giữ địa điểm có trong danh sách đã gửi
+  else n8n lỗi hoặc quá 8 giây
+    API->>API: Dự phòng: xếp hạng tương đương tại Backend
   end
   API-->>M: recommendations[]
   M-->>T: Hiển thị thẻ gợi ý, cho phép mở chi tiết địa điểm

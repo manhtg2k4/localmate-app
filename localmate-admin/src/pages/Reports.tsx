@@ -1,22 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Row, Col, Card, Statistic, Table, Typography, Button,
-  Space, Tag, Tabs, Modal, Input, message, Avatar, Popconfirm
+  Space, Tag, Tabs, Modal, Input, Avatar, Popconfirm, App
 } from 'antd';
 import {
-  DownloadOutlined, DollarCircleOutlined, PieChartOutlined,
+  DownloadOutlined, PieChartOutlined,
   LineChartOutlined, RiseOutlined, BankOutlined, CheckCircleOutlined,
-  CloseCircleOutlined, UserOutlined, SyncOutlined
+  CloseCircleOutlined, SyncOutlined
 } from '@ant-design/icons';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend
 } from 'recharts';
 import api from '../services/api';
+import { formatVND, formatVNDShort, formatMonthShort } from '../utils/currency';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
 const PIE_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#0EA5E9', '#EC4899', '#8B5CF6'];
+
+const MONTH_NUMBER_MAP: Record<string, string> = {
+  Jan: '1', Feb: '2', Mar: '3', Apr: '4', May: '5', Jun: '6',
+  Jul: '7', Aug: '8', Sep: '9', Oct: '10', Nov: '11', Dec: '12',
+};
+
+function formatVietnameseMonth(rawMonth: string): string {
+  const num = MONTH_NUMBER_MAP[rawMonth];
+  return num ? `Tháng ${num}` : rawMonth;
+}
 
 export default function Reports() {
   const [loading, setLoading] = useState(true);
@@ -36,45 +47,46 @@ export default function Reports() {
   const [selectedWith, setSelectedWith] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [acting, setActing] = useState(false);
+  const { message } = App.useApp();
 
-  useEffect(() => {
-    loadReports();
-    loadWithdrawals();
-  }, []);
-
-  const loadReports = async () => {
+  const loadReports = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/admin/reports');
       if (res.data?.data) {
         setReportData(res.data.data);
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      message.error('Không thể tải báo cáo tài chính');
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
-  const loadWithdrawals = async () => {
+  const loadWithdrawals = useCallback(async () => {
     setWithLoading(true);
     try {
       const res = await api.get('/admin/withdrawals?limit=50');
       setWithdrawals(res.data?.data || []);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      message.error('Không thể tải danh sách yêu cầu rút tiền');
     } finally {
       setWithLoading(false);
     }
-  };
+  }, [message]);
+
+  useEffect(() => {
+    loadReports();
+    loadWithdrawals();
+  }, [loadReports, loadWithdrawals]);
 
   const handleApproveWithdrawal = async (id: string) => {
     setActing(true);
     try {
-      await api.put(`/admin/withdrawals/${id}`, { status: 'completed', adminNote: 'Transferred via bank wire' });
+      await api.put(`/admin/withdrawals/${id}`, { status: 'completed', adminNote: 'Đã chuyển khoản ngân hàng' });
       message.success('Đã phê duyệt và xử lý chuyển tiền thành công!');
-      loadWithdrawals();
-    } catch (err) {
+      await loadWithdrawals();
+    } catch {
       message.error('Phê duyệt rút tiền thất bại');
     } finally {
       setActing(false);
@@ -88,12 +100,12 @@ export default function Reports() {
     }
     setActing(true);
     try {
-      await api.put(`/admin/withdrawals/${selectedWith._id}`, { status: 'rejected', adminNote: rejectReason });
+      await api.put(`/admin/withdrawals/${selectedWith._id}`, { status: 'rejected', adminNote: rejectReason.trim() });
       message.success('Đã từ chối rút tiền. Số tiền đã được hoàn trả vào ví của HDV.');
       setRejectModalOpen(false);
       setRejectReason('');
-      loadWithdrawals();
-    } catch (err) {
+      await loadWithdrawals();
+    } catch {
       message.error('Từ chối rút tiền thất bại');
     } finally {
       setActing(false);
@@ -101,26 +113,29 @@ export default function Reports() {
   };
 
   const exportCSV = () => {
-    const headers = ['Tháng', 'Tổng doanh thu ($)', 'Số lượt đặt tour', 'Hoa hồng sàn 15% ($)'];
-    const rows = reportData.monthlyData.map(d => [d.month, d.revenue, d.bookings, d.commission].join(','));
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const headers = ['Tháng', 'Tổng doanh thu (₫)', 'Số lượt đặt tour', 'Hoa hồng sàn (₫)'];
+    const rows = reportData.monthlyData.map(d => [formatVietnameseMonth(d.month), d.revenue, d.bookings, d.commission].join(','));
+    const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = 'bao-cao-tai-chinh-localmate.csv';
+    document.body.appendChild(a);
     a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   const tableColumns = [
-    { title: 'Kỳ thanh toán', dataIndex: 'month', key: 'month', render: (m: string) => <Tag color="indigo">Tháng {m}/2026</Tag> },
-    { title: 'Doanh thu gộp', dataIndex: 'revenue', key: 'revenue', render: (v: number) => <Text strong>${v?.toLocaleString()}</Text> },
+    { title: 'Kỳ thanh toán', dataIndex: 'month', key: 'month', render: (m: string) => <Tag color="indigo">{formatVietnameseMonth(m)}</Tag> },
+    { title: 'Doanh thu gộp', dataIndex: 'revenue', key: 'revenue', render: (v: number) => <Text strong>{formatVND(v)}</Text> },
     { title: 'Số tour hoàn thành', dataIndex: 'bookings', key: 'bookings' },
     {
-      title: 'Hoa hồng sàn (15%)',
+      title: 'Hoa hồng sàn',
       dataIndex: 'commission',
       key: 'commission',
-      render: (v: number) => <Text strong style={{ color: '#10B981' }}>${v?.toLocaleString()}</Text>
+      render: (v: number) => <Text strong style={{ color: '#10B981' }}>{formatVND(v)}</Text>
     },
   ];
 
@@ -133,7 +148,7 @@ export default function Reports() {
         <Space style={{ whiteSpace: 'nowrap' }}>
           <Avatar style={{ backgroundColor: '#10B981', flexShrink: 0 }}>{r.guideId?.userId?.fullName?.[0] || 'G'}</Avatar>
           <div>
-            <Text strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>{r.guideId?.userId?.fullName || 'N/A'}</Text>
+            <Text strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>{r.guideId?.userId?.fullName || 'Chưa có'}</Text>
             <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{r.guideId?.userId?.email}</Text>
           </div>
         </Space>
@@ -144,7 +159,7 @@ export default function Reports() {
       dataIndex: 'amount',
       key: 'amount',
       width: 140,
-      render: (a: number) => <Text strong style={{ color: '#10B981', fontSize: 14, whiteSpace: 'nowrap' }}>${a?.toFixed(2)}</Text>
+      render: (a: number) => <Text strong style={{ color: '#10B981', fontSize: 14, whiteSpace: 'nowrap' }}>{formatVND(a)}</Text>
     },
     {
       title: 'Thông tin tài khoản',
@@ -172,7 +187,7 @@ export default function Reports() {
       render: (s: string) => {
         const labels: Record<string, string> = { pending: 'CHỜ DUYỆT', processing: 'ĐANG XỬ LÝ', completed: 'HOÀN THÀNH', rejected: 'TỪ CHỐI' };
         const colors: Record<string, string> = { pending: 'gold', processing: 'blue', completed: 'green', rejected: 'red' };
-        return <Tag color={colors[s] || 'default'} style={{ whiteSpace: 'nowrap' }}>{labels[s] || s.toUpperCase()}</Tag>;
+        return <Tag color={colors[s] || 'default'} style={{ whiteSpace: 'nowrap' }}>{labels[s] || s?.toUpperCase() || 'Chưa có'}</Tag>;
       }
     },
     {
@@ -183,13 +198,14 @@ export default function Reports() {
         r.status === 'pending' || r.status === 'processing' ? (
           <Space style={{ whiteSpace: 'nowrap' }}>
             <Popconfirm title="Xác nhận duyệt và đã chuyển khoản cho HDV?" okText="Duyệt" cancelText="Hủy" onConfirm={() => handleApproveWithdrawal(r._id)}>
-              <Button type="primary" size="small" icon={<CheckCircleOutlined />} style={{ background: '#10B981', borderRadius: 6 }}>
+              <Button type="primary" size="small" loading={acting} icon={<CheckCircleOutlined />} style={{ background: '#10B981', borderRadius: 6 }}>
                 Duyệt chi
               </Button>
             </Popconfirm>
             <Button
               danger
               size="small"
+              disabled={acting}
               icon={<CloseCircleOutlined />}
               onClick={() => { setSelectedWith(r); setRejectModalOpen(true); }}
               style={{ borderRadius: 6 }}
@@ -232,10 +248,10 @@ export default function Reports() {
       {/* Financial KPI Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         {[
-          { title: 'Tổng doanh thu gộp', value: `$${reportData.summary?.totalGross?.toLocaleString() || '0'}`, suffix: 'Tất cả tour hoàn thành', color: '#6366F1' },
-          { title: 'Hoa hồng sàn (15%)', value: `$${reportData.summary?.totalCommission?.toLocaleString() || '0'}`, suffix: 'Thu nhập ròng của sàn', color: '#10B981' },
+          { title: 'Tổng doanh thu gộp', value: formatVND(reportData.summary?.totalGross), suffix: 'Tất cả tour hoàn thành', color: '#6366F1' },
+          { title: 'Hoa hồng sàn', value: formatVND(reportData.summary?.totalCommission), suffix: 'Thu nhập ròng của sàn', color: '#10B981' },
           { title: 'Tổng số lượt đặt tour', value: `${reportData.summary?.totalCount || '0'}`, suffix: 'Chuyến đi đã dẫn', color: '#0EA5E9' },
-          { title: 'Giá trị đơn trung bình', value: `$${reportData.summary?.avgOrderValue ? reportData.summary.avgOrderValue.toFixed(2) : '0'}`, suffix: 'Trên mỗi chuyến đi', color: '#F59E0B' },
+          { title: 'Giá trị đơn trung bình', value: formatVND(reportData.summary?.avgOrderValue), suffix: 'Trên mỗi chuyến đi', color: '#F59E0B' },
         ].map(stat => (
           <Col xs={24} sm={12} lg={6} key={stat.title}>
             <Card className="stat-card-hover" style={{ borderRadius: 16 }}>
@@ -243,7 +259,7 @@ export default function Reports() {
                 <Text type="secondary" style={{ fontSize: 13, fontWeight: 500 }}>{stat.title}</Text>
                 <Tag color="green" style={{ borderRadius: 10, fontSize: 11 }}><RiseOutlined /> Trực tiếp</Tag>
               </div>
-              <Statistic value={stat.value} valueStyle={{ fontSize: 24, fontWeight: 700, color: stat.color }} />
+              <Statistic value={stat.value} valueStyle={{ fontSize: 24, fontWeight: 700, color: stat.color }} loading={loading} />
               <Text type="secondary" style={{ fontSize: 11, marginTop: 4, display: 'block' }}>{stat.suffix}</Text>
             </Card>
           </Col>
@@ -285,11 +301,14 @@ export default function Reports() {
                           </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} />
-                        <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-                        <Tooltip contentStyle={{ background: '#0F172A', borderRadius: 12, color: '#fff', border: 'none' }} />
-                        <Area type="monotone" dataKey="revenue" name="Tổng doanh thu ($)" stroke="#6366F1" strokeWidth={3} fillOpacity={1} fill="url(#revGradient)" />
-                        <Area type="monotone" dataKey="commission" name="Hoa hồng sàn ($)" stroke="#10B981" strokeWidth={3} fillOpacity={1} fill="url(#commGradient)" />
+                        <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} tickFormatter={formatMonthShort} />
+                        <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} width={56} tickFormatter={formatVNDShort} />
+                        <Tooltip
+                          labelFormatter={(m: any) => formatVietnameseMonth(m)}
+                          formatter={(v: any, name: any) => [formatVND(v), name]}
+                          contentStyle={{ background: '#0F172A', borderRadius: 12, color: '#fff', border: 'none' }} />
+                        <Area type="monotone" dataKey="revenue" name="Tổng doanh thu (₫)" stroke="#6366F1" strokeWidth={3} fillOpacity={1} fill="url(#revGradient)" />
+                        <Area type="monotone" dataKey="commission" name="Hoa hồng sàn (₫)" stroke="#10B981" strokeWidth={3} fillOpacity={1} fill="url(#commGradient)" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </Card>
@@ -367,7 +386,7 @@ export default function Reports() {
         okButtonProps={{ danger: true, loading: acting }}
       >
         <Paragraph>
-          Vui lòng nhập lý do từ chối yêu cầu rút tiền này. Số tiền yêu cầu (${selectedWith?.amount}) sẽ được hoàn trả ngay lập tức vào số dư ví của hướng dẫn viên.
+          Vui lòng nhập lý do từ chối yêu cầu rút tiền này. Số tiền yêu cầu ({formatVND(selectedWith?.amount)}) sẽ được hoàn trả ngay lập tức vào số dư ví của hướng dẫn viên.
         </Paragraph>
         <TextArea
           rows={3}

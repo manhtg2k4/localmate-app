@@ -44,7 +44,7 @@ export default function ProfileScreen() {
   const termsSheetRef = useRef<BottomSheetModal>(null);
 
   const handleLogout = () => {
-    Alert.alert(t('signOut'), 'Are you sure you want to sign out?', [
+    Alert.alert(t('signOut'), t('authProfile_signOutConfirm'), [
       { text: t('cancel'), style: 'cancel' },
       { text: t('signOut'), style: 'destructive', onPress: logout },
     ]);
@@ -56,10 +56,10 @@ export default function ProfileScreen() {
       if (updateUser) {
         updateUser({ fullName, nationality });
       }
-      Alert.alert('Success', 'Profile updated successfully!');
+      Alert.alert(t('success'), t('authProfile_profileUpdated'));
       editSheetRef.current?.dismiss();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update profile');
+      Alert.alert(t('common_error'), err.message || t('authProfile_updateFailed'));
     } finally {
       setSaving(false);
     }
@@ -92,7 +92,9 @@ export default function ProfileScreen() {
             <Text style={[typography.title2, { color: palette.foreground }]}>
               {user?.fullName}
             </Text>
-            <Text className="mt-0.5 text-callout text-muted-foreground">{user?.email}</Text>
+            <Text className="mt-0.5" style={[typography.callout, { color: palette.mutedForeground }]}>
+              {user?.email}
+            </Text>
             {user?.nationality ? (
               <View className="mt-3">
                 <Badge label={user.nationality} tone="primary" icon={Globe} size="md" />
@@ -128,8 +130,8 @@ export default function ProfileScreen() {
             </View>
             <Divider inset />
             <ListItem
-              title="Dark Mode"
-              subtitle={isDark ? 'Deep moss dark appearance' : 'Warm stone light appearance'}
+              title={t('authProfile_darkMode')}
+              subtitle={isDark ? t('authProfile_darkModeOn') : t('authProfile_darkModeOff')}
               icon={Moon}
               iconTone="accent"
               rightSlot={
@@ -205,18 +207,18 @@ export default function ProfileScreen() {
       {/* Edit Profile Sheet */}
       <AppBottomSheet
         ref={editSheetRef}
-        title="Edit Profile Information"
+        title={t('editProfile')}
         snapPoints={['48%']}
       >
         <View className="gap-3.5 pt-2">
           <Input
-            label="Full Name"
+            label={t('authProfile_fullName')}
             value={fullName}
             onChangeText={setFullName}
             leftIcon={UserIcon}
           />
           <Input
-            label="Nationality (e.g. USA, Vietnam, France)"
+            label={t('authProfile_nationalityHint')}
             value={nationality}
             onChangeText={setNationality}
             leftIcon={Flag}
@@ -245,22 +247,23 @@ export default function ProfileScreen() {
       {/* Support Sheet */}
       <AppBottomSheet
         ref={supportSheetRef}
-        title="Customer Support & Help"
+        title={t('authProfile_supportTitle')}
         snapPoints={['42%']}
       >
         <View className="gap-3 pt-2">
           <Card variant="flat" padding="md" className="gap-1.5">
             <Text style={[typography.headline, { color: palette.foreground, fontSize: 15 }]}>
-              Hotline: 1900-LOCALMATE (24/7)
+              {t('authProfile_hotline')}
             </Text>
-            <Text className="text-callout text-muted-foreground">Email: support@localmate.com</Text>
+            <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+              {t('authProfile_supportEmail')}
+            </Text>
           </Card>
           <Text style={[typography.body, { color: palette.mutedForeground }]}>
-            Need help booking a tour or communicating with your guide? Our support team is available
-            24/7 to assist you.
+            {t('authProfile_supportBody')}
           </Text>
           <Button variant="secondary" size="md" onPress={() => supportSheetRef.current?.dismiss()}>
-            Close
+            {t('authProfile_close')}
           </Button>
         </View>
       </AppBottomSheet>
@@ -268,17 +271,15 @@ export default function ProfileScreen() {
       {/* Terms Sheet */}
       <AppBottomSheet
         ref={termsSheetRef}
-        title="Terms & Privacy Policy"
+        title={t('termsPrivacy')}
         snapPoints={['40%']}
       >
         <View className="gap-4 pt-2">
           <Text style={[typography.body, { color: palette.mutedForeground }]}>
-            LocalMate is committed to protecting your privacy and security. All tour payments are
-            securely encrypted via Stripe, and verified local guides undergo strict background
-            checks.
+            {t('authProfile_termsBody')}
           </Text>
           <Button variant="secondary" size="md" onPress={() => termsSheetRef.current?.dismiss()}>
-            Close
+            {t('authProfile_close')}
           </Button>
         </View>
       </AppBottomSheet>

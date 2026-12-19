@@ -1,0 +1,72 @@
+{
+  "name": "LocalMate Place Recommendation Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "localmate-recommend",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook LocalMate Recommend",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// LocalMate place recommender: ranks the locations sent by the backend against the\n// tourist's preferences. Only places from body.locations can be returned.\nconst body = $input.first().json.body || {};\nconst preferences = String(body.preferences || '');\nconst locations = Array.isArray(body.locations) ? body.locations : [];\n\nconst CUES = {\n  FOOD: /ẩm thực|món|ăn|quán|food|eat|cuisine/i,\n  NATURE: /thiên nhiên|núi|biển|vịnh|hang|trekking|leo|nature|beach|mountain|hiking/i,\n  CULTURE: /văn hóa|văn hoá|lịch sử|di tích|bảo tàng|phố cổ|culture|history|heritage|museum/i,\n  RELIGIOUS: /chùa|đền|tâm linh|pagoda|temple|religious/i,\n  SHOPPING: /mua sắm|chợ|shopping|market/i,\n  ENTERTAINMENT: /giải trí|vui chơi|về đêm|entertainment|nightlife|show/i,\n};\nconst VI = {\n  FOOD: 'ẩm thực', NATURE: 'thiên nhiên', CULTURE: 'văn hóa – lịch sử',\n  RELIGIOUS: 'tâm linh', SHOPPING: 'mua sắm', ENTERTAINMENT: 'giải trí',\n};\nconst BEST_TIME = {\n  FOOD: 'Buổi tối', NATURE: 'Sáng sớm', CULTURE: 'Buổi sáng',\n  RELIGIOUS: 'Sáng sớm', SHOPPING: 'Chiều tối', ENTERTAINMENT: 'Buổi tối',\n};\n\nconst words = preferences.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(w => w.length > 2);\n\nconst recommendations = locations\n  .map(l => {\n    const tags = l.tags || [];\n    const text = [l.name, l.description, ...tags].join(' ').toLowerCase();\n    const categoryHit = CUES[l.category] && CUES[l.category].test(preferences) ? 3 : 0;\n    const matched = words.filter(w => text.includes(w));\n    return { l, tags, matched, score: categoryHit + matched.length + (l.rating || 0) / 10 };\n  })\n  .sort((a, b) => b.score - a.score)\n  .slice(0, 5)\n  .map(({ l, tags, matched }) => ({\n    location_id: l.id,\n    name: l.name,\n    category: l.category,\n    estimated_cost: l.price_range,\n    best_time: BEST_TIME[l.category] || 'Sáng sớm hoặc chiều muộn',\n    reason: `Địa điểm ${VI[l.category] || 'nổi bật'} tại ${l.city}`\n      + (tags.length ? `, nổi bật với ${tags.slice(0, 3).join(', ')}.` : '.')\n      + (matched.length ? ` Phù hợp với sở thích: ${matched.slice(0, 3).join(', ')}.` : '')\n      + (l.rating ? ` Được du khách đánh giá ${Number(l.rating).toFixed(1)}/5.` : ''),\n  }));\n\nreturn [{ json: { success: true, recommendations, timestamp: new Date().toISOString() } }];"
+      },
+      "name": "Rank Locations By Preferences",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        750,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook LocalMate Recommend": {
+      "main": [
+        [
+          {
+            "node": "Rank Locations By Preferences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rank Locations By Preferences": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {}
+}

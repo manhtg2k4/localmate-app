@@ -4,11 +4,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { Calendar, CheckCircle2, Home, MessageSquare } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { typography, useAppTheme, withAlpha } from '../../../lib/theme';
 import { useReduceMotion } from '../../../hooks/useReduceMotion';
 import { Badge, Button, IconTile, Screen } from '../../../components/ui';
 
 export default function BookingConfirmScreen() {
+  const { t } = useLanguage();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { palette, isDark } = useAppTheme();
   const reduceMotion = useReduceMotion();
@@ -37,17 +39,19 @@ export default function BookingConfirmScreen() {
             className="mb-6"
           />
           <Text className="text-center" style={[typography.title1, { color: palette.foreground }]}>
-            Booking Confirmed!
+            {t('touristBooking_confirmedTitle')}
           </Text>
           <Text
             className="mt-2.5 max-w-[300px] text-center"
             style={[typography.body, { color: palette.mutedForeground }]}
           >
-            Your payment is secured. Waiting for guide confirmation.
+            {t('touristBooking_confirmedDesc')}
           </Text>
           <View className="mt-4">
             <Badge
-              label={`Booking ID: #${bookingId?.slice(-6).toUpperCase() || 'NEW'}`}
+              label={t('touristBooking_bookingId', {
+                id: bookingId?.slice(-6).toUpperCase() || t('touristBooking_new'),
+              })}
               tone="primary"
               size="md"
             />
@@ -62,7 +66,7 @@ export default function BookingConfirmScreen() {
           leftIcon={MessageSquare}
           onPress={() => router.push(`/(tourist)/chat/${bookingId}`)}
         >
-          Chat with Guide
+          {t('touristBooking_chatWithGuide')}
         </Button>
         <View className="flex-row gap-3">
           <View className="flex-1">
@@ -72,7 +76,7 @@ export default function BookingConfirmScreen() {
               leftIcon={Home}
               onPress={() => router.replace('/(tourist)')}
             >
-              Go Home
+              {t('touristBooking_goHome')}
             </Button>
           </View>
           <View className="flex-1">
@@ -82,7 +86,7 @@ export default function BookingConfirmScreen() {
               leftIcon={Calendar}
               onPress={() => router.push('/(tourist)/history')}
             >
-              View Bookings
+              {t('touristBooking_viewBookings')}
             </Button>
           </View>
         </View>

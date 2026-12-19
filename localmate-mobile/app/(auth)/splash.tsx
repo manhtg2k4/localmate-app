@@ -12,10 +12,12 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { Compass } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
 import { motion, radius, typography, useAppTheme, withAlpha } from '../../lib/theme';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
 export default function SplashScreen() {
   const { palette } = useAppTheme();
+  const { t } = useLanguage();
   const reduceMotion = useReduceMotion();
   const opacity = useSharedValue(0);
   const scale = useSharedValue(reduceMotion ? 1 : 0.88);
@@ -88,7 +90,7 @@ export default function SplashScreen() {
             { color: withAlpha(palette.onHero, 0.82), marginTop: 8, textAlign: 'center' },
           ]}
         >
-          Discover Vietnam with a local
+          {t('authProfile_splashTagline')}
         </Text>
       </Animated.View>
     </LinearGradient>

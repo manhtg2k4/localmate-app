@@ -3,7 +3,9 @@ import { Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { CheckCircle2, Globe, MessageSquare, User as UserIcon } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { bookingService } from '../../../services/booking.service';
+import { formatVND, roundVND } from '../../../lib/currency';
 import { typography, useAppTheme } from '../../../lib/theme';
 import {
   AnimatedEntry,
@@ -21,6 +23,8 @@ import {
   SkeletonListItem,
   type BadgeTone,
 } from '../../../components/ui';
+import { useBookingUpdates } from '../../../contexts/SocketContext';
+import { goBack } from '../../../lib/navigation';
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   PENDING: 'warning',
@@ -32,6 +36,7 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 export default function GuideBookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette } = useAppTheme();
+  const { t, language } = useLanguage();
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -62,15 +67,18 @@ export default function GuideBookingDetailScreen() {
     }
   }, [id, loadBooking]);
 
+  // Live: refresh when the other party confirms / rejects / cancels / completes (or a new request arrives).
+  useBookingUpdates(() => void loadBooking());
+
   const handleConfirm = async () => {
     setActing(true);
     try {
       await bookingService.confirm(id);
-      Alert.alert('Confirmed!', 'Tour request accepted.', [
-        { text: 'OK', onPress: () => router.back() },
+      Alert.alert(t('guideBooking_confirmedTitle'), t('guideBooking_confirmedMsg'), [
+        { text: t('common_ok'), onPress: () => goBack('/(guide)/bookings') },
       ]);
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed');
+      Alert.alert(t('common_error'), err.response?.data?.message || t('guideBooking_failed'));
     } finally {
       setActing(false);
     }
@@ -84,18 +92,18 @@ export default function GuideBookingDetailScreen() {
 
   const handleConfirmReject = async () => {
     if (!rejectReason.trim()) {
-      setRejectError('Please provide a reason.');
+      setRejectError(t('guideBooking_reasonRequired'));
       return;
     }
     setActing(true);
     try {
       await bookingService.reject(id, rejectReason.trim());
       rejectSheetRef.current?.dismiss();
-      Alert.alert('Rejected', 'Tour request rejected.', [
-        { text: 'OK', onPress: () => router.back() },
+      Alert.alert(t('guideBooking_rejectedTitle'), t('guideBooking_rejectedMsg'), [
+        { text: t('common_ok'), onPress: () => goBack('/(guide)/bookings') },
       ]);
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed');
+      Alert.alert(t('common_error'), err.response?.data?.message || t('guideBooking_failed'));
     } finally {
       setActing(false);
     }
@@ -105,10 +113,10 @@ export default function GuideBookingDetailScreen() {
     setActing(true);
     try {
       await bookingService.complete(id);
-      Alert.alert('Trip Completed!', 'Earnings credited to your wallet.');
-      router.back();
+      Alert.alert(t('guideBooking_completedTitle'), t('guideBooking_completedMsg'));
+      goBack('/(guide)/bookings');
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed');
+      Alert.alert(t('common_error'), err.response?.data?.message || t('guideBooking_failed'));
     } finally {
       setActing(false);
     }
@@ -135,7 +143,7 @@ export default function GuideBookingDetailScreen() {
               onPress={handleOpenReject}
               textClassName="text-danger"
             >
-              Reject
+              {t('guideBooking_reject')}
             </Button>
           </View>
           <View className="flex-1">
@@ -146,7 +154,7 @@ export default function GuideBookingDetailScreen() {
               disabled={acting}
               onPress={handleConfirm}
             >
-              Accept Request
+              {t('guideBooking_acceptRequest')}
             </Button>
           </View>
         </View>
@@ -169,7 +177,7 @@ export default function GuideBookingDetailScreen() {
             leftIcon={MessageSquare}
             onPress={() => router.push(`/(guide)/chat/${id}`)}
           >
-            Contact Traveler
+            {t('guideBooking_contactTraveler')}
           </Button>
           <Button
             variant="secondary"
@@ -179,7 +187,7 @@ export default function GuideBookingDetailScreen() {
             disabled={acting}
             onPress={handleMarkCompleted}
           >
-            Mark Completed
+            {t('guideBooking_markCompleted')}
           </Button>
         </View>
       );
@@ -189,6 +197,9 @@ export default function GuideBookingDetailScreen() {
   };
 
   const tone = STATUS_TONE[booking?.status] || 'neutral';
+  // The tourist pays basePrice; the platform keeps platformFee (25%) and the guide earns the rest.
+  const tourPrice = Number(booking?.basePrice ?? booking?.totalAmount ?? 0);
+  const platformFee = roundVND(Number(booking?.platformFee ?? tourPrice * 0.25));
 
   return (
     <Screen
@@ -201,10 +212,10 @@ export default function GuideBookingDetailScreen() {
       edges={['top', 'bottom', 'left', 'right']}
       header={
         <GlassHeader
-          onBack={() => router.back()}
-          title="Order Detail"
+          onBack={() => goBack('/(guide)/bookings')}
+          title={t('guideBooking_orderDetail')}
           rightSlot={
-            booking ? <Badge label={booking.status} tone={tone} dot size="md" /> : undefined
+            booking ? <Badge label={t(`status_${booking.status}`)} tone={tone} dot size="md" /> : undefined
           }
         />
       }
@@ -220,9 +231,9 @@ export default function GuideBookingDetailScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load order"
-            description="Unable to load tour details right now."
-            actionLabel="Retry"
+            title={t('guideBooking_loadOrderFailed')}
+            description={t('guideBooking_loadOrderFailedDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadBooking();
@@ -235,18 +246,18 @@ export default function GuideBookingDetailScreen() {
           <AnimatedEntry index={0}>
             <Card variant="raised" padding="lg" className="gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Traveler Details
+                {t('guideBooking_travelerDetails')}
               </Text>
               <View className="flex-row items-center gap-3">
                 <IconTile icon={UserIcon} tone="primary" size="lg" shape="round" />
                 <View className="flex-1">
                   <Text style={[typography.headline, { color: palette.foreground }]}>
-                    {booking.touristId?.fullName || 'John Smith'}
+                    {booking.touristId?.fullName || t('guideBooking_tourist')}
                   </Text>
                   <View className="mt-1 flex-row items-center gap-1.5">
                     <Globe size={13} color={palette.subtle} strokeWidth={1.9} />
-                    <Text className="text-caption text-muted-foreground">
-                      {booking.touristId?.nationality || 'International Traveler'}
+                    <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+                      {booking.touristId?.nationality || t('guideBooking_internationalTraveler')}
                     </Text>
                   </View>
                 </View>
@@ -258,23 +269,38 @@ export default function GuideBookingDetailScreen() {
           <AnimatedEntry index={1}>
             <Card variant="raised" padding="lg" className="gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Trip Information
+                {t('guideBooking_tripInfo')}
               </Text>
               <Divider />
               {[
-                { label: 'Date', value: new Date(booking.bookingDate).toLocaleDateString() },
-                { label: 'Schedule', value: `${booking.startTime} - ${booking.endTime}` },
-                { label: 'Duration', value: `${booking.totalHours} hours` },
                 {
-                  label: 'Meeting Location',
+                  label: t('guideBooking_date'),
+                  value: new Date(booking.bookingDate).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US'),
+                },
+                { label: t('guideBooking_schedule'), value: `${booking.startTime} - ${booking.endTime}` },
+                { label: t('guideBooking_duration'), value: `${booking.totalHours} ${t('common_hours')}` },
+                {
+                  label: t('guideBooking_meetingLocation'),
                   value: booking.locationId?.name || 'Hồ Hoàn Kiếm, Hà Nội',
                 },
               ].map((item) => (
-                <View key={item.label} className="flex-row items-center justify-between gap-4 py-1">
-                  <Text className="text-callout text-muted-foreground">{item.label}</Text>
+                <View key={item.label} className="flex-row items-start justify-between gap-4 py-1">
                   <Text
-                    className="text-callout font-semibold text-foreground"
-                    style={typography.numeric}
+                    className="shrink-0"
+                    style={[typography.callout, { color: palette.mutedForeground }]}
+                  >
+                    {item.label}
+                  </Text>
+                  <Text
+                    className="flex-1 text-right"
+                    style={[
+                      typography.callout,
+                      typography.numeric,
+                      {
+                        fontFamily: typography.headline.fontFamily,
+                        color: palette.foreground,
+                      },
+                    ]}
                   >
                     {item.value}
                   </Text>
@@ -287,11 +313,13 @@ export default function GuideBookingDetailScreen() {
           <AnimatedEntry index={2}>
             <Card variant="raised" padding="lg" className="gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Earnings Breakdown
+                {t('guideBooking_earningsBreakdown')}
               </Text>
               <Divider />
               <View className="flex-row justify-between py-1">
-                <Text className="text-callout text-muted-foreground">Traveler Paid</Text>
+                <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+                  {t('guideBooking_tourPrice')}
+                </Text>
                 <Text
                   style={[
                     typography.callout,
@@ -299,11 +327,13 @@ export default function GuideBookingDetailScreen() {
                     { color: palette.foreground },
                   ]}
                 >
-                  ${booking.totalAmount}
+                  {formatVND(booking.totalAmount)}
                 </Text>
               </View>
               <View className="flex-row justify-between py-1">
-                <Text className="text-callout text-muted-foreground">Platform Fee (15%)</Text>
+                <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+                  {t('guideBooking_platformFee')}
+                </Text>
                 <Text
                   style={[
                     typography.callout,
@@ -311,13 +341,13 @@ export default function GuideBookingDetailScreen() {
                     { color: palette.danger },
                   ]}
                 >
-                  -${booking.platformFee || (booking.totalAmount * 0.15).toFixed(2)}
+                  -{formatVND(platformFee)}
                 </Text>
               </View>
               <Divider />
               <View className="flex-row items-center justify-between pt-1">
                 <Text style={[typography.headline, { color: palette.foreground }]}>
-                  Net Earnings
+                  {t('guideBooking_youEarn')}
                 </Text>
                 <Text
                   style={[
@@ -326,7 +356,7 @@ export default function GuideBookingDetailScreen() {
                     { color: palette.primaryRole },
                   ]}
                 >
-                  ${booking.basePrice || (booking.totalAmount * 0.85).toFixed(2)}
+                  {formatVND(roundVND(tourPrice - platformFee))}
                 </Text>
               </View>
             </Card>
@@ -337,19 +367,19 @@ export default function GuideBookingDetailScreen() {
       {/* Reject Reason Bottom Sheet */}
       <AppBottomSheet
         ref={rejectSheetRef}
-        title="Reject Tour Request"
-        subtitle="Provide a brief reason for the traveler."
+        title={t('guideBooking_rejectTitle')}
+        subtitle={t('guideBooking_rejectSubtitle')}
         snapPoints={['44%']}
       >
         <View className="gap-4 pt-2">
           <Input
-            label="Reason"
+            label={t('guideBooking_reason')}
             value={rejectReason}
             onChangeText={(val) => {
               setRejectReason(val);
               if (rejectError) setRejectError('');
             }}
-            placeholder="Schedule conflict, unavailable..."
+            placeholder={t('guideBooking_reasonPlaceholder')}
             error={rejectError || undefined}
           />
           <View className="flex-row gap-3">
@@ -359,7 +389,7 @@ export default function GuideBookingDetailScreen() {
                 size="md"
                 onPress={() => rejectSheetRef.current?.dismiss()}
               >
-                Cancel
+                {t('cancel')}
               </Button>
             </View>
             <View className="flex-1">
@@ -370,7 +400,7 @@ export default function GuideBookingDetailScreen() {
                 disabled={acting}
                 onPress={handleConfirmReject}
               >
-                Confirm Reject
+                {t('guideBooking_confirmReject')}
               </Button>
             </View>
           </View>

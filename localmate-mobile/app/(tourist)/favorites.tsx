@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { Heart, MapPin, Star, User as UserIcon } from 'lucide-react-native';
 import api from '../../services/api';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { ENDPOINTS } from '../../constants/api';
 import { spacing, useAppTheme } from '../../lib/theme';
 import {
@@ -25,8 +26,10 @@ const FavoriteRow = memo(function FavoriteRow({
   activeTab: 'guides' | 'places';
   onPress: () => void;
 }) {
-  const title = item.name || item.guideId?.userId?.fullName || 'Favorite Item';
-  const subtitle = item.city || `${item.ratingAvg?.toFixed(1) || '5.0'} rating`;
+  const { t } = useLanguage();
+  const title = item.name || t('touristDiscovery_favoriteItem');
+  const subtitle =
+    item.city || t('touristDiscovery_ratingValue', { rating: item.ratingAvg?.toFixed(1) || '5.0' });
 
   return (
     <Card variant="raised" padding="none" noShadow onPress={onPress}>
@@ -53,6 +56,7 @@ const FavoriteRow = memo(function FavoriteRow({
 
 export default function FavoritesScreen() {
   const { palette } = useAppTheme();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'guides' | 'places'>('guides');
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +65,9 @@ export default function FavoritesScreen() {
 
   const loadFavorites = useCallback(async () => {
     try {
-      const res = await api.get(ENDPOINTS.BOOKMARKS);
+      const res = await api.get(ENDPOINTS.BOOKMARKS, {
+        params: { targetType: activeTab === 'places' ? 'location' : 'guide' },
+      });
       setItems(res.data.data || []);
       setLoadError(false);
     } catch (err) {
@@ -71,7 +77,7 @@ export default function FavoritesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -98,16 +104,16 @@ export default function FavoritesScreen() {
     <Screen
       hasTabBar
       header={
-        <GlassHeader title="Saved Favorites">
+        <GlassHeader title={t('touristDiscovery_savedFavorites')}>
           <View className="flex-row items-center gap-2">
             <Badge
-              label="Guides"
+              label={t('touristDiscovery_tabGuides')}
               selected={activeTab === 'guides'}
               onPress={() => handleTabChange('guides')}
               size="md"
             />
             <Badge
-              label="Places"
+              label={t('touristDiscovery_tabPlaces')}
               selected={activeTab === 'places'}
               onPress={() => handleTabChange('places')}
               size="md"
@@ -127,9 +133,9 @@ export default function FavoritesScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load favorites"
-            description="Please check your connection and try again."
-            actionLabel="Retry"
+            title={t('touristDiscovery_favoritesLoadFailedTitle')}
+            description={t('common_connectionHint')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadFavorites();
@@ -157,9 +163,9 @@ export default function FavoritesScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={Heart}
-              title="No Favorites Saved Yet"
-              description="Explore top places and local guides, then tap the heart icon to save them here."
-              actionLabel="Explore Places"
+              title={t('touristDiscovery_noFavoritesTitle')}
+              description={t('touristDiscovery_noFavoritesDesc')}
+              actionLabel={t('touristDiscovery_explorePlaces')}
               onActionPress={() => router.push('/(tourist)/locations')}
             />
           }
@@ -167,7 +173,13 @@ export default function FavoritesScreen() {
             <FavoriteRow
               item={item}
               activeTab={activeTab}
-              onPress={() => router.push(`/(tourist)/guides/${item._id}`)}
+              onPress={() =>
+                router.push(
+                  item.targetType === 'location'
+                    ? `/(tourist)/location/${item.targetId}`
+                    : `/(tourist)/guides/${item.targetId}`,
+                )
+              }
             />
           )}
         />

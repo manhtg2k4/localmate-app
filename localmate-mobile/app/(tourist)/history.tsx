@@ -3,6 +3,8 @@ import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { Calendar, Clock, Compass, MessageSquare, Star } from 'lucide-react-native';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { formatVND } from '../../lib/currency';
 import { bookingService } from '../../services/booking.service';
 import { spacing, typography, useAppTheme } from '../../lib/theme';
 import {
@@ -13,10 +15,12 @@ import {
   EmptyState,
   GlassHeader,
   IconTile,
+  PressableScale,
   Screen,
   SkeletonListItem,
   type BadgeTone,
 } from '../../components/ui';
+import { useBookingUpdates } from '../../contexts/SocketContext';
 
 const STATUS_FILTERS = ['All', 'PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'];
 
@@ -29,44 +33,56 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 
 const BookingRow = memo(function BookingRow({ item }: { item: any }) {
   const { palette } = useAppTheme();
-  const guideName = item.guideId?.userId?.fullName || 'Guide';
+  const { t, language } = useLanguage();
+  const guideName = item.guideId?.userId?.fullName || t('touristBooking_guide');
+  const statusKey = `status_${item.status}`;
+  const statusLabel = t(statusKey) === statusKey ? item.status : t(statusKey);
+  const typeLabel =
+    item.type === 'HOURLY'
+      ? t('touristBooking_byHour')
+      : item.type === 'DAILY'
+        ? t('touristBooking_fullDay')
+        : item.type || t('touristBooking_tourType');
   const tone = STATUS_TONE[item.status] || 'neutral';
 
   return (
-    <Card
-      variant="raised"
-      padding="md"
-      noShadow
-      onPress={() => router.push(`/(tourist)/booking/${item._id}`)}
-      accessibilityLabel={`${guideName} ${item.status}`}
-    >
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="flex-row items-center gap-3 flex-1">
+    <Card variant="raised" padding="md" noShadow>
+      {/* Only the summary is pressable: the action buttons below must not be nested in it (invalid on web). */}
+      <PressableScale
+        onPress={() => router.push(`/(tourist)/booking/${item._id}`)}
+        scaleTo={0.985}
+        haptic="light"
+        accessibilityLabel={`${guideName} ${statusLabel}`}
+        className="flex-row items-start justify-between gap-3"
+      >
+        <View className="flex-row items-center gap-3 flex-1 min-w-0">
           <IconTile icon={Calendar} tone={tone === 'neutral' ? 'neutral' : 'primary'} size="md" />
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <Text
-              numberOfLines={1}
-              style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+              numberOfLines={2}
+              style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
             >
               {guideName}
             </Text>
             <View className="mt-0.5 flex-row items-center gap-1.5">
               <Clock size={12} color={palette.subtle} strokeWidth={1.9} />
-              <Text className="text-caption text-muted-foreground" style={typography.numeric}>
-                {new Date(item.bookingDate).toLocaleDateString()} · {item.startTime}-{item.endTime}
+              <Text style={[typography.caption, typography.numeric, { color: palette.mutedForeground }]}>
+                {new Date(item.bookingDate).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')} · {item.startTime}-{item.endTime}
               </Text>
             </View>
           </View>
         </View>
 
-        <Badge label={item.status} tone={tone} dot size="sm" />
-      </View>
+        <View className="shrink-0">
+          <Badge label={statusLabel} tone={tone} dot size="sm" />
+        </View>
+      </PressableScale>
 
       <Divider className="my-3" />
 
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row items-center justify-between gap-2">
         <View>
-          <Text className="text-overline text-subtle">{item.type || 'TOUR'}</Text>
+          <Text style={[typography.overline, { color: palette.subtle }]}>{typeLabel}</Text>
           <Text
             style={[
               typography.title2,
@@ -74,11 +90,11 @@ const BookingRow = memo(function BookingRow({ item }: { item: any }) {
               { color: palette.primaryRole, fontSize: 19 },
             ]}
           >
-            ${item.totalAmount}
+            {formatVND(item.totalAmount)}
           </Text>
         </View>
 
-        <View className="flex-row items-center gap-2">
+        <View className="shrink-0 flex-row items-center gap-2">
           {item.status === 'CONFIRMED' ? (
             <Button
               variant="secondary"
@@ -87,7 +103,7 @@ const BookingRow = memo(function BookingRow({ item }: { item: any }) {
               leftIcon={MessageSquare}
               onPress={() => router.push(`/(tourist)/chat/${item._id}`)}
             >
-              Chat
+              {t('touristBooking_chat')}
             </Button>
           ) : null}
           {item.status === 'COMPLETED' ? (
@@ -98,7 +114,7 @@ const BookingRow = memo(function BookingRow({ item }: { item: any }) {
               leftIcon={Star}
               onPress={() => router.push(`/(tourist)/review/${item._id}`)}
             >
-              Write Review
+              {t('touristBooking_writeReview')}
             </Button>
           ) : null}
         </View>
@@ -108,6 +124,7 @@ const BookingRow = memo(function BookingRow({ item }: { item: any }) {
 });
 
 export default function BookingHistoryScreen() {
+  const { t } = useLanguage();
   const { palette } = useAppTheme();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,6 +157,9 @@ export default function BookingHistoryScreen() {
     };
   }, [loadBookings]);
 
+  // Live: refresh when the other party confirms / rejects / cancels / completes (or a new request arrives).
+  useBookingUpdates(() => void loadBookings());
+
   const handleFilterChange = (filter: string) => {
     if (filter === activeFilter) return;
     setLoading(true);
@@ -155,7 +175,7 @@ export default function BookingHistoryScreen() {
     <Screen
       hasTabBar
       header={
-        <GlassHeader title="My Bookings">
+        <GlassHeader title={t('touristBooking_historyTitle')}>
           <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -164,7 +184,11 @@ export default function BookingHistoryScreen() {
             contentContainerStyle={{ gap: 8 }}
             renderItem={({ item }) => (
               <Badge
-                label={item}
+                label={
+                  item === 'All'
+                    ? t('touristBooking_filterAll')
+                    : t(`status_${item}`)
+                }
                 selected={activeFilter === item}
                 onPress={() => handleFilterChange(item)}
                 size="md"
@@ -184,9 +208,9 @@ export default function BookingHistoryScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load bookings"
-            description="Something went wrong while fetching your booking history."
-            actionLabel="Retry"
+            title={t('touristBooking_historyLoadErrorTitle')}
+            description={t('touristBooking_historyLoadErrorDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadBookings();
@@ -214,9 +238,9 @@ export default function BookingHistoryScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={Compass}
-              title="No Bookings Yet"
-              description="You have no tours matching this filter. Find a local guide to start your journey."
-              actionLabel="Explore Guides"
+              title={t('touristBooking_noBookingsTitle')}
+              description={t('touristBooking_noBookingsDesc')}
+              actionLabel={t('touristBooking_exploreGuides')}
               onActionPress={() => router.push('/(tourist)/guides')}
             />
           }

@@ -14,10 +14,14 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { cssInterop } from 'nativewind';
 import { motion, triggerHaptic, type HapticType } from '../../lib/theme';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+// Reanimated components are not registered with NativeWind by default: without this,
+// `className` is dropped (layout/padding classes are lost, most visibly on web).
+cssInterop(AnimatedPressable, { className: 'style' });
 const MIN_TOUCH_TARGET = 44;
 
 export interface PressableScaleProps extends Omit<PressableProps, 'style'> {

@@ -2,6 +2,7 @@ const Message = require('../models/Message');
 const Booking = require('../models/Booking');
 const ApiResponse = require('../utils/ApiResponse');
 const { getPagination } = require('../utils/helpers');
+const { getBookingParticipant } = require('../utils/bookingAccess');
 
 exports.getMessages = async (req, res, next) => {
   try {
@@ -10,6 +11,9 @@ exports.getMessages = async (req, res, next) => {
 
     const booking = await Booking.findById(bookingId);
     if (!booking) return ApiResponse.notFound(res, 'Booking not found');
+    if (!(await getBookingParticipant(bookingId, req.user._id))) {
+      return ApiResponse.error(res, 'You are not part of this booking', 403);
+    }
 
     const [messages, total] = await Promise.all([
       Message.find({ bookingId })
@@ -31,7 +35,13 @@ exports.getMessages = async (req, res, next) => {
 exports.sendMessage = async (req, res, next) => {
   try {
     const { bookingId } = req.params;
-    const { text, imageUrl, receiverId } = req.body;
+    const { text, imageUrl } = req.body;
+    const access = await getBookingParticipant(bookingId, req.user._id);
+    if (!access) return ApiResponse.error(res, 'You are not part of this booking', 403);
+    if (text !== undefined && text !== null && typeof text !== 'string') return ApiResponse.error(res, 'Message is empty', 400);
+    if (!text?.trim() && !imageUrl) return ApiResponse.error(res, 'Message is empty', 400);
+    if (text && text.length > 2000) return ApiResponse.error(res, 'Message is too long (max 2000 characters)', 400);
+    const receiverId = access.otherUserId;
 
     const message = await Message.create({
       bookingId, text, imageUrl,

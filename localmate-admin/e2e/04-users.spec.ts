@@ -1,63 +1,98 @@
 import { test, expect } from '@playwright/test';
-import { setupMockApiRoutes, injectAdminAuth } from './fixtures/mock-routes';
+import { attachRuntimeMonitor, authenticateAdminSession } from './fixtures/test-helpers';
 
-test.describe('Module 4: User Management (Quản lý tài khoản Người dùng)', () => {
+test.describe('Module 4: Quản lý tài khoản Người dùng (User Management)', () => {
 
-  test.beforeEach(async ({ page }) => {
-    await setupMockApiRoutes(page);
-    await injectAdminAuth(page);
+  test.beforeEach(async ({ page, request }) => {
+    await authenticateAdminSession(page, request);
     await page.goto('/users');
   });
 
-  test('TC-USER-01: Hiển thị danh sách người dùng đầy đủ các vai trò', async ({ page }) => {
-    await expect(page.getByText(/User Directory/)).toBeVisible();
+  test('TC-USER-01: Hiển thị danh sách người dùng & bảo vệ không tự khóa tài khoản ADMIN đang đăng nhập', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
 
-    // Kiểm tra danh sách hiển thị đúng các user trong bảng
-    await expect(page.locator('table').getByText('System Administrator')).toBeVisible();
-    await expect(page.getByText('admin@localmate.com')).toBeVisible();
+    await expect(page.getByText(/Danh bạ người dùng \(\d+\)/)).toBeVisible();
+    await expect(page.locator('tbody tr.ant-table-row').first()).toBeVisible();
 
-    await expect(page.getByText('John Smith')).toBeVisible();
-    await expect(page.getByText('tourist@test.com')).toBeVisible();
+    // Admin được tạo đầu tiên nên nằm ở trang 2 khi sort mới nhất -> tìm đúng admin@localmate.com để kiểm tra nút Khóa bị vô hiệu hóa
+    await page.getByPlaceholder('Tìm tên hoặc email...').fill('admin@localmate.com');
+    const adminRow = page.locator('tbody tr.ant-table-row', { hasText: 'admin@localmate.com' });
+    await expect(adminRow).toBeVisible();
+    const adminBlockBtn = adminRow.getByRole('button', { name: /Khóa/i });
+    await expect(adminBlockBtn).toBeDisabled();
 
-    await expect(page.getByText('Nguyễn Văn Minh')).toBeVisible();
-    await expect(page.getByText('guide@test.com')).toBeVisible();
+    monitor.assertClean();
   });
 
-  test('TC-USER-02: Lọc danh sách người dùng theo vai trò (Role Filter)', async ({ page }) => {
-    // Tìm select lọc vai trò
-    const roleSelect = page.locator('.ant-select').first();
-    await roleSelect.click();
+  test('TC-USER-02: Lọc theo vai trò từ trang 2 phải reset về trang 1', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
 
-    // Chọn Tourists
-    const touristOption = page.locator('.ant-select-item-option-content').getByText('Tourists');
-    if (await touristOption.isVisible()) {
-      await touristOption.click();
+    // Nếu có trang 2 thì chuyển sang trang 2 trước để kiểm tra lỗi quên reset page
+    const page2Item = page.locator('.ant-pagination-item-2');
+    if ((await page2Item.count()) > 0) {
+      await page2Item.click();
+      await expect(page.locator('.ant-pagination-item-2.ant-pagination-item-active')).toBeVisible();
     }
+
+    // Lọc theo vai trò Quản trị viên (chỉ có 1 bản ghi) -> phải tự về trang 1 và hiển thị Quản trị viên hệ thống
+    await page.locator('.ant-select').first().click();
+    await page.locator('.ant-select-item-option-content').getByText('Quản trị viên', { exact: true }).click();
+    await expect(page.locator('tbody tr', { hasText: 'admin@localmate.com' })).toBeVisible();
+
+    // Lọc theo Khách du lịch
+    await page.locator('.ant-select').first().click();
+    await page.locator('.ant-select-item-option-content').getByText('Khách du lịch', { exact: true }).click();
+    await expect(page.locator('tbody tr', { hasText: 'tourist@test.com' })).toBeVisible();
+
+    monitor.assertClean();
   });
 
-  test('TC-USER-03: Tìm kiếm người dùng bằng Search Bar', async ({ page }) => {
-    const searchInput = page.getByPlaceholder('Search name or email...');
+  test('TC-USER-03: Tìm kiếm người dùng theo tên/email & hiển thị đúng từ trang 1', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
+
+    // Chuyển sang trang 2 trước nếu có
+    const page2Item = page.locator('.ant-pagination-item-2');
+    if ((await page2Item.count()) > 0) {
+      await page2Item.click();
+    }
+
+    const searchInput = page.getByPlaceholder('Tìm tên hoặc email...');
     await searchInput.fill('John Smith');
-    await searchInput.press('Enter');
 
-    // Kiểm tra kết quả
-    await expect(page.getByText('John Smith')).toBeVisible();
+    await expect(page.locator('tbody tr', { hasText: 'tourist@test.com' })).toBeVisible();
+    await expect(page.locator('tbody tr', { hasText: 'admin@localmate.com' })).toHaveCount(0);
+
+    monitor.assertClean();
   });
 
-  test('TC-USER-04: Khóa tài khoản người dùng kèm xác nhận (Block User Modal)', async ({ page }) => {
-    // Bấm nút "Block" của user John Smith
-    const blockBtn = page.getByRole('button', { name: 'Block' }).first();
-    await blockBtn.click();
+  test('TC-USER-04: Khóa và Mở khóa tài khoản người dùng (lưu bền vững qua reload)', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
 
-    // Xuất hiện modal xác nhận của Ant Design
-    await expect(page.locator('.ant-modal-confirm-title').first()).toBeVisible();
+    const searchInput = page.getByPlaceholder('Tìm tên hoặc email...');
+    await searchInput.fill('sarah@test.com');
 
-    // Bấm xác nhận khóa
-    const confirmBtn = page.getByRole('button', { name: 'Confirm Block' });
-    await confirmBtn.click();
+    const row = page.locator('tbody tr', { hasText: 'sarah@test.com' });
+    await expect(row).toBeVisible();
 
-    // Hiển thị thông báo thành công
-    await expect(page.locator('.ant-message-notice')).toBeVisible();
+    await row.getByRole('button', { name: 'Khóa' }).click();
+    const confirmModal = page.locator('.ant-modal-confirm');
+    await expect(confirmModal).toBeVisible();
+    await confirmModal.getByRole('button', { name: 'Xác nhận khóa' }).click();
+
+    await expect(page.getByText(/Đã khóa tài khoản/)).toBeVisible();
+    await expect(row.getByText('ĐÃ KHÓA')).toBeVisible();
+
+    // Reload lại trang để xác minh trạng thái đã lưu thật vào MongoDB
+    await page.reload();
+    await page.getByPlaceholder('Tìm tên hoặc email...').fill('sarah@test.com');
+    const reloadedRow = page.locator('tbody tr', { hasText: 'sarah@test.com' });
+    await expect(reloadedRow.getByText('ĐÃ KHÓA')).toBeVisible();
+
+    // Mở khóa lại
+    await reloadedRow.getByRole('button', { name: 'Mở khóa' }).click();
+    await expect(page.getByText(/Đã mở khóa tài khoản/)).toBeVisible();
+    await expect(reloadedRow.getByText('HOẠT ĐỘNG')).toBeVisible();
+
+    monitor.assertClean();
   });
-
 });

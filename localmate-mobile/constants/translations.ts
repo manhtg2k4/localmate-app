@@ -1,6 +1,6 @@
 export type Language = 'en' | 'vi';
 
-export const translations = {
+const baseTranslations = {
   en: {
     // App general
     appName: 'LocalMate',
@@ -206,3 +206,20 @@ export const translations = {
     back: 'Quay lại',
   }
 };
+
+import { common } from './i18n/common';
+import { authProfile } from './i18n/authProfile';
+import { touristDiscovery } from './i18n/touristDiscovery';
+import { touristBooking } from './i18n/touristBooking';
+import { guideBooking } from './i18n/guideBooking';
+import { guideAccount } from './i18n/guideAccount';
+
+const modules = [common, authProfile, touristDiscovery, touristBooking, guideBooking, guideAccount];
+
+/** Base dictionary + one module per screen group (see constants/i18n/). Later modules never reuse earlier keys. */
+export const translations = {
+  en: Object.assign({}, baseTranslations.en, ...modules.map((m) => m.en)) as typeof baseTranslations['en'] & Record<string, string>,
+  vi: Object.assign({}, baseTranslations.vi, ...modules.map((m) => m.vi)) as typeof baseTranslations['vi'] & Record<string, string>,
+};
+
+export type TranslationKey = string;

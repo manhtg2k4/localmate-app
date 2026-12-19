@@ -19,6 +19,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { guideService } from '../../services/guide.service';
 import { typography, useAppTheme } from '../../lib/theme';
+import { formatVND, roundVND } from '../../lib/currency';
 import {
   AnimatedEntry,
   AppBottomSheet,
@@ -32,14 +33,17 @@ import {
   Screen,
 } from '../../components/ui';
 
+const DEFAULT_HOURLY_RATE_VND = 60000;
+const DEFAULT_DAILY_RATE_VND = 410000;
+
 export default function GuideProfileScreen() {
   const { user, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { palette, isDark, toggleColorScheme } = useAppTheme();
 
   const [guideProfile, setGuideProfile] = useState<any>(null);
-  const [hourlyRate, setHourlyRate] = useState('25');
-  const [dailyRate, setDailyRate] = useState('150');
+  const [hourlyRate, setHourlyRate] = useState('60000');
+  const [dailyRate, setDailyRate] = useState('410000');
   const [bio, setBio] = useState('');
   const [languages, setLanguages] = useState('');
   const [saving, setSaving] = useState(false);
@@ -52,8 +56,8 @@ export default function GuideProfileScreen() {
       const data = await guideService.getMyProfile();
       setGuideProfile(data);
       if (data) {
-        setHourlyRate(String(data.hourlyRate || 25));
-        setDailyRate(String(data.dailyRate || 150));
+        setHourlyRate(String(data.hourlyRate || DEFAULT_HOURLY_RATE_VND));
+        setDailyRate(String(data.dailyRate || DEFAULT_DAILY_RATE_VND));
         setBio(data.bio || '');
         setLanguages(data.languages?.join(', ') || 'English, Vietnamese');
       }
@@ -74,23 +78,26 @@ export default function GuideProfileScreen() {
         .map((l) => l.trim())
         .filter(Boolean);
       await guideService.updateProfile({
-        hourlyRate: Number(hourlyRate),
-        dailyRate: Number(dailyRate),
+        hourlyRate: roundVND(Number(hourlyRate)),
+        dailyRate: roundVND(Number(dailyRate)),
         bio,
         languages: langArray,
       });
-      Alert.alert('Success', 'Guide profile updated successfully!');
+      Alert.alert(t('guideAccount_success'), t('guideAccount_profileUpdated'));
       editSheetRef.current?.dismiss();
       void loadGuideData();
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to update profile');
+      Alert.alert(
+        t('common_error'),
+        err.response?.data?.message || t('guideAccount_profileUpdateFailed'),
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const handleLogout = () => {
-    Alert.alert(t('signOut'), 'Are you sure you want to sign out?', [
+    Alert.alert(t('signOut'), t('guideAccount_signOutConfirm'), [
       { text: t('cancel'), style: 'cancel' },
       { text: t('signOut'), style: 'destructive', onPress: logout },
     ]);
@@ -117,16 +124,20 @@ export default function GuideProfileScreen() {
             <Text style={[typography.title2, { color: palette.foreground }]}>
               {user?.fullName}
             </Text>
-            <Text className="mt-0.5 text-callout text-muted-foreground">{user?.email}</Text>
-            <View className="mt-3 flex-row items-center gap-2">
+            <Text className="mt-0.5" style={[typography.callout, { color: palette.mutedForeground }]}>
+              {user?.email}
+            </Text>
+            <View className="mt-3 flex-row flex-wrap items-center justify-center gap-2">
               <Badge
-                label={`${guideProfile?.ratingAvg?.toFixed(1) || '4.8'} Rating`}
+                label={t('guideAccount_ratingBadge', {
+                  rating: guideProfile?.ratingAvg?.toFixed(1) || '4.8',
+                })}
                 tone="accent"
                 icon={Star}
                 size="md"
               />
               <Badge
-                label={`$${guideProfile?.hourlyRate || 25}/hr`}
+                label={`${formatVND(guideProfile?.hourlyRate || DEFAULT_HOURLY_RATE_VND)}${t('common_perHour')}`}
                 tone="primary"
                 size="md"
               />
@@ -161,8 +172,8 @@ export default function GuideProfileScreen() {
             </View>
             <Divider inset />
             <ListItem
-              title="Dark Mode"
-              subtitle={isDark ? 'Deep moss dark appearance' : 'Warm stone light appearance'}
+              title={t('guideAccount_darkMode')}
+              subtitle={isDark ? t('guideAccount_darkModeOn') : t('guideAccount_darkModeOff')}
               icon={Moon}
               iconTone="accent"
               rightSlot={
@@ -230,33 +241,33 @@ export default function GuideProfileScreen() {
       {/* Edit Guide Profile Sheet */}
       <AppBottomSheet
         ref={editSheetRef}
-        title="Update Guide Rates & Bio"
+        title={t('guideAccount_editSheetTitle')}
         snapPoints={['72%']}
         scrollable
       >
         <View className="gap-3.5 pt-2">
           <Input
-            label="Hourly Rate ($/hr)"
+            label={t('guideAccount_hourlyRate')}
             value={hourlyRate}
             onChangeText={setHourlyRate}
             keyboardType="numeric"
             leftIcon={DollarSign}
           />
           <Input
-            label="Full Day Rate ($/day)"
+            label={t('guideAccount_dailyRate')}
             value={dailyRate}
             onChangeText={setDailyRate}
             keyboardType="numeric"
             leftIcon={DollarSign}
           />
           <Input
-            label="Spoken Languages (comma separated)"
+            label={t('guideAccount_spokenLanguages')}
             value={languages}
             onChangeText={setLanguages}
             leftIcon={Languages}
           />
           <Input
-            label="Biography & Introduction"
+            label={t('guideAccount_bio')}
             value={bio}
             onChangeText={setBio}
             multiline
@@ -287,22 +298,23 @@ export default function GuideProfileScreen() {
       {/* Support Sheet */}
       <AppBottomSheet
         ref={supportSheetRef}
-        title="LocalMate Guide Support"
+        title={t('guideAccount_supportTitle')}
         snapPoints={['42%']}
       >
         <View className="gap-3 pt-2">
           <Card variant="flat" padding="md" className="gap-1.5">
             <Text style={[typography.headline, { color: palette.foreground, fontSize: 15 }]}>
-              Guide Hotline: 1900-LOCALMATE-GUIDE
+              {t('guideAccount_hotline', { number: '1900-LOCALMATE-GUIDE' })}
             </Text>
-            <Text className="text-callout text-muted-foreground">Email: guides@localmate.com</Text>
+            <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+              {t('guideAccount_email', { email: 'guides@localmate.com' })}
+            </Text>
           </Card>
           <Text style={[typography.body, { color: palette.mutedForeground }]}>
-            Need assistance with tourist payouts, cancellation policies, or scheduling? Contact our
-            guide partner support team anytime.
+            {t('guideAccount_supportText')}
           </Text>
           <Button variant="secondary" size="md" onPress={() => supportSheetRef.current?.dismiss()}>
-            Close
+            {t('guideAccount_close')}
           </Button>
         </View>
       </AppBottomSheet>

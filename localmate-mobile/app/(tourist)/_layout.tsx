@@ -1,12 +1,25 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import { Calendar, Compass, Heart, User } from 'lucide-react-native';
+import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { hrefForRole } from '../../lib/roleRoutes';
 import { useAppTheme } from '../../lib/theme';
 import { GlassTabBar } from '../../components/ui';
+
+const HIDDEN_TAB = { tabBarItemStyle: { display: 'none' as const } };
+// Detail / checkout screens own a footer CTA or input: hide the floating tab bar there so it never covers them.
+const HIDDEN_FULL = { ...HIDDEN_TAB, tabBarStyle: { display: 'none' as const } };
 
 export default function TouristLayout() {
   const { t } = useLanguage();
   const { palette } = useAppTheme();
+  const { user, isLoading } = useAuth();
+  const pathname = usePathname();
+
+  // Both route groups share URLs (/, /profile, /chat/…): never show one role's screens to the other role.
+  if (isLoading) return null;
+  if (!user) return <Redirect href="/(auth)/login" />;
+  if (user.role !== 'TOURIST') return <Redirect href={hrefForRole('GUIDE', pathname) as any} />;
 
   return (
     <Tabs
@@ -52,19 +65,22 @@ export default function TouristLayout() {
         }}
       />
 
-      {/* Hide sub-screens from Bottom Tab Bar */}
-      <Tabs.Screen name="matching" options={{ href: null }} />
-      <Tabs.Screen name="ai-recommend" options={{ href: null }} />
-      <Tabs.Screen name="locations" options={{ href: null }} />
-      <Tabs.Screen name="location/[id]" options={{ href: null }} />
-      <Tabs.Screen name="guides/index" options={{ href: null }} />
-      <Tabs.Screen name="guides/[id]" options={{ href: null }} />
-      <Tabs.Screen name="booking/create" options={{ href: null }} />
-      <Tabs.Screen name="booking/payment" options={{ href: null }} />
-      <Tabs.Screen name="booking/confirm" options={{ href: null }} />
-      <Tabs.Screen name="booking/[id]" options={{ href: null }} />
-      <Tabs.Screen name="review/[id]" options={{ href: null }} />
-      <Tabs.Screen name="chat/[bookingId]" options={{ href: null }} />
+      {/* Hide sub-screens from the tab bar. Not `href: null`: since expo-router 58 that
+          marks the route `hidden`, which blocks navigating to it. GlassTabBar skips
+          routes whose tabBarItemStyle has display: 'none'. */}
+      <Tabs.Screen name="matching" options={HIDDEN_FULL} />
+      <Tabs.Screen name="ai-recommend" options={HIDDEN_FULL} />
+      <Tabs.Screen name="ai-places" options={HIDDEN_TAB} />
+      <Tabs.Screen name="locations" options={HIDDEN_TAB} />
+      <Tabs.Screen name="location/[id]" options={HIDDEN_TAB} />
+      <Tabs.Screen name="guides/index" options={HIDDEN_TAB} />
+      <Tabs.Screen name="guides/[id]" options={HIDDEN_FULL} />
+      <Tabs.Screen name="booking/create" options={HIDDEN_FULL} />
+      <Tabs.Screen name="booking/payment" options={HIDDEN_FULL} />
+      <Tabs.Screen name="booking/confirm" options={HIDDEN_FULL} />
+      <Tabs.Screen name="booking/[id]" options={HIDDEN_FULL} />
+      <Tabs.Screen name="review/[id]" options={HIDDEN_FULL} />
+      <Tabs.Screen name="chat/[bookingId]" options={HIDDEN_FULL} />
     </Tabs>
   );
 }

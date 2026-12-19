@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { cn } from '../../lib/utils';
 import { typography, useAppTheme } from '../../lib/theme';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { PressableScale } from './PressableScale';
 
 export interface GlassHeaderProps {
@@ -44,6 +45,7 @@ export function GlassHeader({
   style,
 }: GlassHeaderProps) {
   const { palette, isDark } = useAppTheme();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
 
   const animatedBackdropStyle = useAnimatedStyle(() => {
@@ -58,15 +60,15 @@ export function GlassHeader({
   const barContent = (
     <View style={{ paddingTop: includeTopInset ? insets.top : 0 }}>
       <View className="min-h-[54px] flex-row items-center justify-between gap-2 px-5 py-2">
-        <View className="flex-row items-center gap-2.5 flex-1">
+        <View className="flex-1 min-w-0 flex-row items-center gap-2.5">
           {leftSlot ? (
-            leftSlot
+            <View className="shrink-0">{leftSlot}</View>
           ) : onBack ? (
             <PressableScale
               onPress={onBack}
               haptic="light"
-              accessibilityLabel="Go back"
-              className="h-10 w-10 items-center justify-center rounded-full"
+              accessibilityLabel={t('back')}
+              className="h-10 w-10 shrink-0 items-center justify-center rounded-full"
               style={{
                 backgroundColor: palette.surfaceRaised,
                 borderWidth: 1,
@@ -78,17 +80,20 @@ export function GlassHeader({
           ) : null}
 
           {(title || subtitle) ? (
-            <View className="flex-1">
+            <View className="flex-1 min-w-0">
               {title ? (
                 <Text
-                  numberOfLines={1}
+                  numberOfLines={2}
                   style={[typography.headline, { color: palette.foreground }]}
                 >
                   {title}
                 </Text>
               ) : null}
               {subtitle ? (
-                <Text numberOfLines={1} className="text-caption text-muted-foreground">
+                <Text
+                  numberOfLines={1}
+                  style={[typography.caption, { color: palette.mutedForeground }]}
+                >
                   {subtitle}
                 </Text>
               ) : null}
@@ -96,7 +101,7 @@ export function GlassHeader({
           ) : null}
         </View>
 
-        {rightSlot ? <View className="flex-row items-center gap-2">{rightSlot}</View> : null}
+        {rightSlot ? <View className="shrink-0 flex-row items-center gap-2">{rightSlot}</View> : null}
       </View>
       {children ? <View className="px-5 pb-3">{children}</View> : null}
     </View>

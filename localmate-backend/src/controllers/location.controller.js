@@ -1,6 +1,6 @@
 const Location = require('../models/Location');
 const ApiResponse = require('../utils/ApiResponse');
-const { getPagination } = require('../utils/helpers');
+const { getPagination, escapeRegex } = require('../utils/helpers');
 
 exports.list = async (req, res, next) => {
   try {
@@ -8,10 +8,10 @@ exports.list = async (req, res, next) => {
     const { page, limit, skip } = getPagination(req.query);
 
     const filter = { isActive: true };
-    if (city) filter.city = new RegExp(city, 'i');
+    if (city) filter.city = new RegExp(escapeRegex(city), 'i');
     if (category) filter.category = category.toUpperCase();
     if (priceRange) filter.priceRange = priceRange.toUpperCase();
-    if (search) filter.name = new RegExp(search, 'i');
+    if (search) filter.name = new RegExp(escapeRegex(search), 'i');
 
     const [locations, total] = await Promise.all([
       Location.find(filter)

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, RefreshControl, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { ArrowLeft, Heart, Languages, MapPin, Star } from 'lucide-react-native';
 import { guideService } from '../../../services/guide.service';
+import { bookmarkService } from '../../../services/bookmark.service';
+import { useLanguage } from '../../../contexts/LanguageContext';
+import { formatVND } from '../../../lib/currency';
 import { radius, spacing, typography, useAppTheme, withAlpha } from '../../../lib/theme';
 import {
   AnimatedEntry,
@@ -20,12 +22,16 @@ import {
   SkeletonCard,
   SkeletonListItem,
 } from '../../../components/ui';
+import { goBack } from '../../../lib/navigation';
 
-const FAVORITES_GUIDES_KEY = '@localmate_fav_guides';
+// VND fallbacks when a guide has no rate set.
+const DEFAULT_HOURLY_RATE = 60000;
+const DEFAULT_DAILY_RATE = 410000;
 
 export default function GuideProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette, isDark } = useAppTheme();
+  const { t } = useLanguage();
   const [guide, setGuide] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -57,11 +63,7 @@ export default function GuideProfileScreen() {
   const checkFavorite = useCallback(async () => {
     if (!id) return;
     try {
-      const favStr = await AsyncStorage.getItem(FAVORITES_GUIDES_KEY);
-      if (favStr) {
-        const favs: string[] = JSON.parse(favStr);
-        setIsFavorite(favs.includes(id));
-      }
+      setIsFavorite(await bookmarkService.isBookmarked('guide', id));
     } catch (err) {
       console.error(err);
     }
@@ -78,20 +80,15 @@ export default function GuideProfileScreen() {
   const toggleFavorite = async () => {
     if (!id) return;
     try {
-      const favStr = await AsyncStorage.getItem(FAVORITES_GUIDES_KEY);
-      let favs: string[] = favStr ? JSON.parse(favStr) : [];
-      if (isFavorite) {
-        favs = favs.filter((favId) => favId !== id);
-        setIsFavorite(false);
-        Alert.alert('Removed', 'Removed guide from your saved favorites.');
-      } else {
-        favs.push(id);
-        setIsFavorite(true);
-        Alert.alert('Saved!', 'Guide saved to your favorites.');
-      }
-      await AsyncStorage.setItem(FAVORITES_GUIDES_KEY, JSON.stringify(favs));
-    } catch (err) {
+      const saved = await bookmarkService.toggle('guide', id);
+      setIsFavorite(saved);
+      Alert.alert(
+        saved ? t('touristDiscovery_placeSavedTitle') : t('touristDiscovery_removedTitle'),
+        saved ? t('touristDiscovery_guideSaved') : t('touristDiscovery_guideRemoved'),
+      );
+    } catch (err: any) {
       console.error(err);
+      Alert.alert(t('common_error'), err.response?.data?.message || t('touristDiscovery_favoriteUpdateFailed'));
     }
   };
 
@@ -108,11 +105,11 @@ export default function GuideProfileScreen() {
                 { color: palette.primaryRole },
               ]}
             >
-              ${guide.hourlyRate || 25}
+              {formatVND(guide.hourlyRate || DEFAULT_HOURLY_RATE)}
             </Text>
-            <Text className="text-caption text-muted-foreground">/hr</Text>
+            <Text style={[typography.caption, { color: palette.mutedForeground }]}>{t('common_perHour')}</Text>
           </View>
-          <Text className="text-caption text-subtle">Standard Hourly Rate</Text>
+          <Text style={[typography.caption, { color: palette.subtle }]}>{t('touristDiscovery_standardHourlyRate')}</Text>
         </View>
 
         <View className="flex-1 max-w-[200px]">
@@ -121,7 +118,7 @@ export default function GuideProfileScreen() {
             size="lg"
             onPress={() => router.push(`/(tourist)/booking/create?guideId=${id}`)}
           >
-            Book This Guide
+            {t('touristDiscovery_bookThisGuide')}
           </Button>
         </View>
       </View>
@@ -156,7 +153,7 @@ export default function GuideProfileScreen() {
     );
   };
 
-  const fullName = guide?.userId?.fullName || 'Local Guide';
+  const fullName = guide?.userId?.fullName || t('touristDiscovery_localGuide');
 
   return (
     <Screen
@@ -168,9 +165,9 @@ export default function GuideProfileScreen() {
           transparentInitially={Boolean(guide)}
           leftSlot={
             <PressableScale
-              onPress={() => router.back()}
+              onPress={() => goBack('/(tourist)')}
               haptic="light"
-              accessibilityLabel="Go back"
+              accessibilityLabel={t('touristDiscovery_goBack')}
               className="h-10 w-10 items-center justify-center rounded-full"
               style={{
                 backgroundColor: palette.surfaceRaised,
@@ -185,7 +182,7 @@ export default function GuideProfileScreen() {
             <PressableScale
               onPress={toggleFavorite}
               haptic="selection"
-              accessibilityLabel={isFavorite ? 'Remove favorite' : 'Add favorite'}
+              accessibilityLabel={isFavorite ? t('touristDiscovery_removeFavorite') : t('touristDiscovery_addFavorite')}
               className="h-10 w-10 items-center justify-center rounded-full"
               style={{
                 backgroundColor: palette.surfaceRaised,
@@ -215,9 +212,9 @@ export default function GuideProfileScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load guide profile"
-            description="Unable to load guide information right now."
-            actionLabel="Retry"
+            title={t('touristDiscovery_guideLoadFailedTitle')}
+            description={t('touristDiscovery_guideLoadFailedDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadGuide();
@@ -292,7 +289,9 @@ export default function GuideProfileScreen() {
                     {guide.ratingAvg?.toFixed(1) || '4.9'}
                   </Text>
                 </View>
-                <Text style={{ color: withAlpha(palette.onHero, 0.85) }}>·</Text>
+                <Text style={[typography.callout, { color: withAlpha(palette.onHero, 0.85) }]}>
+                  ·
+                </Text>
                 <Text
                   style={[
                     typography.callout,
@@ -300,7 +299,7 @@ export default function GuideProfileScreen() {
                     { color: withAlpha(palette.onHero, 0.92) },
                   ]}
                 >
-                  {guide.totalTours || 48} tours led
+                  {t('touristDiscovery_toursLed', { count: guide.totalTours || 48 })}
                 </Text>
               </View>
             </LinearGradient>
@@ -310,11 +309,10 @@ export default function GuideProfileScreen() {
           <AnimatedEntry index={1}>
             <Card variant="raised" padding="lg" className="gap-2">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                About Your Guide
+                {t('touristDiscovery_aboutGuide')}
               </Text>
               <Text style={[typography.body, { color: palette.mutedForeground }]}>
-                {guide.bio ||
-                  'Passionate local guide eager to share authentic cultural stories and hidden gems.'}
+                {guide.bio || t('touristDiscovery_guideBioFallback')}
               </Text>
             </Card>
           </AnimatedEntry>
@@ -324,7 +322,7 @@ export default function GuideProfileScreen() {
             <Card variant="raised" padding="lg" className="gap-4">
               <View className="gap-2.5">
                 <Text style={[typography.headline, { color: palette.foreground }]}>
-                  Spoken Languages
+                  {t('touristDiscovery_spokenLanguages')}
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
                   {guide.languages?.map((l: string) => (
@@ -335,7 +333,7 @@ export default function GuideProfileScreen() {
 
               <View className="gap-2.5">
                 <Text style={[typography.headline, { color: palette.foreground }]}>
-                  Service Areas
+                  {t('touristDiscovery_serviceAreas')}
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
                   {guide.areas?.map((a: string) => (
@@ -350,7 +348,7 @@ export default function GuideProfileScreen() {
           <AnimatedEntry index={3}>
             <Card variant="raised" padding="lg">
               <Text className="mb-3" style={[typography.headline, { color: palette.foreground }]}>
-                Transparent Pricing
+                {t('touristDiscovery_transparentPricing')}
               </Text>
               <View className="flex-row gap-3">
                 <View
@@ -368,9 +366,11 @@ export default function GuideProfileScreen() {
                       { color: palette.primaryRole },
                     ]}
                   >
-                    ${guide.hourlyRate || 25}
+                    {formatVND(guide.hourlyRate || DEFAULT_HOURLY_RATE)}
                   </Text>
-                  <Text className="mt-1 text-caption text-muted-foreground">per hour</Text>
+                  <Text className="mt-1" style={[typography.caption, { color: palette.mutedForeground }]}>
+                    {t('touristDiscovery_perHourLabel')}
+                  </Text>
                 </View>
                 <View
                   className="flex-1 items-center rounded-lg p-3.5"
@@ -387,10 +387,10 @@ export default function GuideProfileScreen() {
                       { color: palette.primaryRole },
                     ]}
                   >
-                    ${guide.dailyRate || 150}
+                    {formatVND(guide.dailyRate || DEFAULT_DAILY_RATE)}
                   </Text>
-                  <Text className="mt-1 text-caption text-muted-foreground">
-                    per full day (8 hrs)
+                  <Text className="mt-1" style={[typography.caption, { color: palette.mutedForeground }]}>
+                    {t('touristDiscovery_perFullDay')}
                   </Text>
                 </View>
               </View>

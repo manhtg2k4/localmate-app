@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Form, Input, Button, Card, Typography, message, Tag } from 'antd';
+import { useState } from 'react';
+import { Form, Input, Button, Card, Typography, Tag, App } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { MailOutlined, LockOutlined, CompassOutlined, ArrowRightOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import api from '../services/api';
@@ -10,6 +10,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const navigate = useNavigate();
+  const { message } = App.useApp();
 
   const handleLogin = async (values: any) => {
     setLoading(true);
@@ -107,7 +108,7 @@ export default function Login() {
           }}>
             <CompassOutlined style={{ fontSize: 32, color: '#fff' }} />
           </div>
-          
+
           <Title level={2} style={{ color: '#fff', margin: '0 0 8px 0', fontWeight: 700, letterSpacing: '-0.5px' }}>
             Quản trị LocalMate
           </Title>
@@ -124,7 +125,10 @@ export default function Login() {
           <Form.Item
             name="email"
             label={<Text style={{ color: '#cbd5e1', fontWeight: 500 }}>Email Quản trị viên</Text>}
-            rules={[{ required: true, message: 'Vui lòng nhập email quản trị viên', type: 'email' }]}
+            rules={[
+              { required: true, message: 'Vui lòng nhập email quản trị viên' },
+              { type: 'email', message: 'Email không đúng định dạng' }
+            ]}
           >
             <Input
               size="large"
@@ -183,7 +187,7 @@ export default function Login() {
           padding: '12px 16px',
           background: 'rgba(30, 41, 59, 0.5)',
           borderRadius: 12,
-          border: '1px border-dashed rgba(255, 255, 255, 0.1)',
+          border: '1px dashed rgba(255, 255, 255, 0.16)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between'

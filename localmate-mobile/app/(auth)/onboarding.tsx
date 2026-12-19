@@ -3,6 +3,7 @@ import { Dimensions, FlatList, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CalendarCheck, Compass, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { radius, typography, useAppTheme, withAlpha } from '../../lib/theme';
 import { AnimatedEntry, Button, IconTile, PressableScale, Screen, type IconTone } from '../../components/ui';
 
@@ -12,9 +13,9 @@ interface SlideItem {
   id: string;
   icon: LucideIcon;
   tone: IconTone;
-  eyebrow: string;
-  title: string;
-  description: string;
+  eyebrowKey: string;
+  titleKey: string;
+  descriptionKey: string;
 }
 
 const slides: SlideItem[] = [
@@ -22,33 +23,31 @@ const slides: SlideItem[] = [
     id: '1',
     icon: Sparkles,
     tone: 'accent',
-    eyebrow: 'SMART CONCIERGE',
-    title: 'AI-Powered Recommendations',
-    description:
-      'Tell us what you love and our AI will suggest the perfect Vietnamese destinations just for you.',
+    eyebrowKey: 'authProfile_slide1Eyebrow',
+    titleKey: 'authProfile_slide1Title',
+    descriptionKey: 'authProfile_slide1Desc',
   },
   {
     id: '2',
     icon: Compass,
     tone: 'primary',
-    eyebrow: 'VERIFIED LOCALS',
-    title: 'Find Local Guides',
-    description:
-      'Connect with verified local guides who know the hidden gems and best experiences.',
+    eyebrowKey: 'authProfile_slide2Eyebrow',
+    titleKey: 'authProfile_slide2Title',
+    descriptionKey: 'authProfile_slide2Desc',
   },
   {
     id: '3',
     icon: CalendarCheck,
     tone: 'info',
-    eyebrow: 'FLEXIBLE BOOKING',
-    title: 'Book Flexibly',
-    description:
-      'Hire a guide by hour or day — transparent rates, escrow protection, and instant messaging.',
+    eyebrowKey: 'authProfile_slide3Eyebrow',
+    titleKey: 'authProfile_slide3Title',
+    descriptionKey: 'authProfile_slide3Desc',
   },
 ];
 
 export default function OnboardingScreen() {
   const { palette, isDark } = useAppTheme();
+  const { t } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList<SlideItem>>(null);
 
@@ -85,7 +84,7 @@ export default function OnboardingScreen() {
         <PressableScale
           onPress={() => router.replace('/(auth)/login')}
           haptic="light"
-          accessibilityLabel="Skip onboarding"
+          accessibilityLabel={t('authProfile_skipOnboarding')}
           className="rounded-full px-3.5 py-2"
           style={{
             backgroundColor: palette.surfaceRaised,
@@ -93,7 +92,7 @@ export default function OnboardingScreen() {
             borderColor: palette.border,
           }}
         >
-          <Text className="text-caption font-semibold text-muted-foreground">Skip</Text>
+          <Text className="text-caption font-semibold text-muted-foreground">{t('authProfile_skip')}</Text>
         </PressableScale>
       </AnimatedEntry>
 
@@ -127,19 +126,19 @@ export default function OnboardingScreen() {
               className="mb-2 text-center"
               style={[typography.overline, { color: palette.primaryRole }]}
             >
-              {item.eyebrow}
+              {t(item.eyebrowKey)}
             </Text>
             <Text
               className="mb-3 text-center"
               style={[typography.title1, { color: palette.foreground }]}
             >
-              {item.title}
+              {t(item.titleKey)}
             </Text>
             <Text
               className="text-center"
               style={[typography.body, { color: palette.mutedForeground }]}
             >
-              {item.description}
+              {t(item.descriptionKey)}
             </Text>
           </View>
         )}
@@ -170,7 +169,7 @@ export default function OnboardingScreen() {
           rightIcon={ArrowRight}
           onPress={handleNext}
         >
-          {currentIndex === slides.length - 1 ? 'Get Started' : 'Next'}
+          {currentIndex === slides.length - 1 ? t('authProfile_getStarted') : t('authProfile_next')}
         </Button>
       </View>
     </Screen>

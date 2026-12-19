@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { type ComponentRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -18,6 +18,7 @@ import {
   PressableScale,
   Screen,
 } from '../../components/ui';
+import { goBack } from '../../lib/navigation';
 
 interface ChatMessage {
   id: string;
@@ -26,31 +27,25 @@ interface ChatMessage {
   timestamp: string;
 }
 
-const FAQ_CHIPS = [
-  'Làm sao để đặt tour?',
-  'Chính sách hủy tour & hoàn tiền?',
-  'Thanh toán qua hình thức nào?',
-  'An toàn & Bảo mật HDV?',
-];
+const FAQ_KEYS = ['authProfile_faq1', 'authProfile_faq2', 'authProfile_faq3', 'authProfile_faq4'];
 
 export default function AiRecommendScreen() {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const { palette } = useAppTheme();
+  const timeLocale = language === 'vi' ? 'vi-VN' : 'en-US';
+  const nowLabel = () => new Date().toLocaleTimeString(timeLocale, { hour: '2-digit', minute: '2-digit' });
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: '1',
       sender: 'bot',
-      text:
-        language === 'vi'
-          ? 'Xin chào! Tôi là Trợ lý AI LocalMate (kết nối n8n Chatbot). Tôi có thể giúp gì cho bạn về chuyến đi, hướng dẫn viên hay chính sách đặt tour?'
-          : 'Hello! I am your LocalMate Assistant (n8n Chatbot). How can I help you regarding your trip or local guide bookings?',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      text: t('authProfile_botWelcome'),
+      timestamp: nowLabel(),
     },
   ]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const sendMessage = async (textToSend?: string) => {
     const text = textToSend || inputText;
@@ -60,7 +55,7 @@ export default function AiRecommendScreen() {
       id: Date.now().toString(),
       sender: 'user',
       text: text.trim(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: nowLabel(),
     };
 
     setMessages((prev) => [...prev, userMsg]);
@@ -74,16 +69,16 @@ export default function AiRecommendScreen() {
       const botMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         sender: 'bot',
-        text: data?.response || data?.message || 'Tôi đã ghi nhận yêu cầu của bạn.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: data?.response || data?.message || t('authProfile_botAck'),
+        timestamp: nowLabel(),
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch {
       const errorMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         sender: 'bot',
-        text: 'Rất tiếc, đã có lỗi kết nối. Vui lòng thử lại sau.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: t('authProfile_botError'),
+        timestamp: nowLabel(),
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
@@ -100,10 +95,10 @@ export default function AiRecommendScreen() {
       edges={['top', 'bottom', 'left', 'right']}
       header={
         <GlassHeader
-          onBack={() => router.back()}
-          title="n8n Support Chatbot"
-          subtitle="Trợ lý Hỗ trợ Du lịch 24/7"
-          rightSlot={<Badge label="n8n Online" tone="success" dot size="sm" />}
+          onBack={() => goBack('/(tourist)')}
+          title={t('authProfile_chatTitle')}
+          subtitle={t('authProfile_chatSubtitle')}
+          rightSlot={<Badge label={t('authProfile_chatOnline')} tone="success" dot size="sm" />}
         />
       }
       footer={
@@ -116,7 +111,7 @@ export default function AiRecommendScreen() {
           }}
         >
           <View
-            className="flex-1 flex-row items-center rounded-control px-3.5 h-12"
+            className="flex-1 flex-row items-center rounded-control px-3.5 min-h-[48px] py-1.5"
             style={{
               backgroundColor: palette.surfaceRaised,
               borderWidth: 1,
@@ -124,7 +119,7 @@ export default function AiRecommendScreen() {
             }}
           >
             <TextInput
-              placeholder="Nhập câu hỏi hỗ trợ..."
+              placeholder={t('authProfile_chatPlaceholder')}
               placeholderTextColor={palette.subtle}
               value={inputText}
               onChangeText={setInputText}
@@ -139,7 +134,7 @@ export default function AiRecommendScreen() {
             onPress={() => void sendMessage()}
             disabled={!canSend}
             haptic="medium"
-            accessibilityLabel="Send message"
+            accessibilityLabel={t('authProfile_sendMessage')}
             className="h-12 w-12 items-center justify-center rounded-full"
             style={{
               backgroundColor: canSend ? palette.primaryRole : palette.neutral[300],
@@ -166,17 +161,17 @@ export default function AiRecommendScreen() {
           <View className="flex-row items-center gap-1.5">
             <Sparkles size={14} color={palette.accentRole} strokeWidth={2} />
             <Text className="text-caption font-semibold text-muted-foreground">
-              Câu hỏi phổ biến
+              {t('authProfile_popularQuestions')}
             </Text>
           </View>
           <View className="flex-row flex-wrap gap-2">
-            {FAQ_CHIPS.map((faq, idx) => (
+            {FAQ_KEYS.map((key) => (
               <Badge
-                key={idx}
-                label={faq}
+                key={key}
+                label={t(key)}
                 tone="outline"
                 size="md"
-                onPress={() => void sendMessage(faq)}
+                onPress={() => void sendMessage(t(key))}
               />
             ))}
           </View>
@@ -236,8 +231,8 @@ export default function AiRecommendScreen() {
           {loading ? (
             <View className="flex-row items-center gap-2 py-1">
               <ActivityIndicator size="small" color={palette.primaryRole} />
-              <Text className="text-caption text-muted-foreground">
-                n8n Bot đang soạn tin nhắn...
+              <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+                {t('authProfile_botTyping')}
               </Text>
             </View>
           ) : null}

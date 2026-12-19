@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { Row, Col, Card, Statistic, Table, Tag, Typography, Button, Space, Avatar, Modal, Badge } from 'antd';
+import { useState, useEffect, useCallback } from 'react';
+import { Row, Col, Card, Statistic, Table, Tag, Typography, Button, Space, Avatar, Modal, App } from 'antd';
 import {
   UserOutlined, TeamOutlined, CalendarOutlined,
-  DollarOutlined, ClockCircleOutlined, RiseOutlined,
+  DollarOutlined, ClockCircleOutlined,
   ArrowRightOutlined, SyncOutlined, CheckCircleFilled,
   CompassOutlined, EyeOutlined
 } from '@ant-design/icons';
@@ -12,42 +12,49 @@ import {
 } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { formatVND, formatVNDShort, formatMonthShort } from '../utils/currency';
 
 const { Title, Text, Paragraph } = Typography;
+
+const STATUS_CONFIG: Record<string, { color: string; label: string }> = {
+  PENDING: { color: 'gold', label: 'Chờ duyệt' },
+  CONFIRMED: { color: 'green', label: 'Đã xác nhận' },
+  ACTIVE: { color: 'purple', label: 'Đang diễn ra' },
+  COMPLETED: { color: 'blue', label: 'Hoàn thành' },
+  CANCELLED: { color: 'red', label: 'Đã hủy' },
+  REJECTED: { color: 'volcano', label: 'Bị từ chối' },
+};
 
 export default function Dashboard() {
   const [stats, setStats] = useState<any>({});
   const [recentBookings, setRecentBookings] = useState<any[]>([]);
+  const [revenueData, setRevenueData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
   const navigate = useNavigate();
+  const { message } = App.useApp();
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [dashRes, bookingsRes] = await Promise.all([
+      const [dashRes, bookingsRes, reportsRes] = await Promise.all([
         api.get('/admin/dashboard'),
-        api.get('/admin/bookings?limit=6')
+        api.get('/admin/bookings?limit=6'),
+        api.get('/admin/reports')
       ]);
       setStats(dashRes.data.data || {});
       setRecentBookings(bookingsRes.data.data || []);
-    } catch (err) {
-      console.error(err);
+      setRevenueData(reportsRes.data.data?.monthlyData || []);
+    } catch {
+      message.error('Không thể tải dữ liệu bảng điều khiển');
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
 
-  const revenueData = [
-    { month: 'Jan', revenue: 1400, bookings: 28 },
-    { month: 'Feb', revenue: 2100, bookings: 42 },
-    { month: 'Mar', revenue: 2850, bookings: 54 },
-    { month: 'Apr', revenue: 2400, bookings: 46 },
-    { month: 'May', revenue: 3600, bookings: 68 },
-    { month: 'Jun', revenue: 4100, bookings: 82 },
-  ];
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const bookingColumns = [
     {
@@ -60,7 +67,7 @@ export default function Dashboard() {
             {r.touristId?.fullName?.[0] || 'T'}
           </Avatar>
           <div>
-            <Text strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>{r.touristId?.fullName || 'N/A'}</Text>
+            <Text strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>{r.touristId?.fullName || 'Chưa có'}</Text>
             <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{r.touristId?.email}</Text>
           </div>
         </Space>
@@ -75,7 +82,7 @@ export default function Dashboard() {
           <Avatar style={{ backgroundColor: '#10B981', flexShrink: 0 }}>
             {r.guideId?.userId?.fullName?.[0] || 'G'}
           </Avatar>
-          <Text style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{r.guideId?.userId?.fullName || 'N/A'}</Text>
+          <Text style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{r.guideId?.userId?.fullName || 'Chưa có'}</Text>
         </Space>
       )
     },
@@ -93,7 +100,7 @@ export default function Dashboard() {
       width: 120,
       render: (a: number) => (
         <Text strong style={{ color: '#0F172A', fontSize: 14, whiteSpace: 'nowrap' }}>
-          ${a?.toFixed(2)}
+          {formatVND(a)}
         </Text>
       )
     },
@@ -103,13 +110,7 @@ export default function Dashboard() {
       key: 'status',
       width: 130,
       render: (s: string) => {
-        const config: Record<string, { color: string; label: string }> = {
-          PENDING: { color: 'gold', label: 'Chờ duyệt' },
-          CONFIRMED: { color: 'green', label: 'Đã xác nhận' },
-          COMPLETED: { color: 'blue', label: 'Hoàn thành' },
-          CANCELLED: { color: 'red', label: 'Đã hủy' }
-        };
-        const c = config[s] || { color: 'default', label: s };
+        const c = STATUS_CONFIG[s] || { color: 'default', label: s };
         return <Tag color={c.color} style={{ whiteSpace: 'nowrap' }}>{c.label}</Tag>;
       }
     },
@@ -131,6 +132,10 @@ export default function Dashboard() {
     }
   ];
 
+  const selectedStatusCfg = selectedBooking
+    ? (STATUS_CONFIG[selectedBooking.status] || { color: 'default', label: selectedBooking.status })
+    : null;
+
   return (
     <div className="animate-fade-in">
       {/* Top Welcome Banner */}
@@ -143,24 +148,24 @@ export default function Dashboard() {
           boxShadow: '0 12px 30px rgba(99, 102, 241, 0.25)',
           overflow: 'hidden'
         }}
-        bodyStyle={{ padding: '28px 32px' }}
+        styles={{ body: { padding: '28px 32px' } }}
       >
-        <Row justify="space-between" align="middle" gutter={24}>
-          <Col span={16}>
+        <Row justify="space-between" align="middle" gutter={[24, 16]}>
+          <Col xs={24} lg={16}>
             <Space style={{ marginBottom: 8 }}>
               <Tag color="cyan" icon={<CheckCircleFilled />} style={{ borderRadius: 20, padding: '2px 10px' }}>
                 Hệ thống hoạt động ổn định
               </Tag>
             </Space>
             <Title level={2} style={{ color: '#fff', margin: '0 0 6px 0', fontWeight: 800 }}>
-              Chào mừng trở lại, Quản trị viên LocalMate! 👋
+              Chào mừng trở lại, Quản trị viên LocalMate!
             </Title>
             <Paragraph style={{ color: 'rgba(255, 255, 255, 0.85)', margin: 0, fontSize: 15 }}>
               Tổng quan tình hình hoạt động nền tảng hôm nay. Bạn có {stats.pendingGuides || 0} hồ sơ hướng dẫn viên đang chờ xét duyệt.
             </Paragraph>
           </Col>
-          <Col span={8} style={{ textAlign: 'right' }}>
-            <Space>
+          <Col xs={24} lg={8} style={{ textAlign: 'right' }}>
+            <Space wrap>
               <Button
                 icon={<SyncOutlined spin={loading} />}
                 onClick={loadData}
@@ -170,7 +175,8 @@ export default function Dashboard() {
               </Button>
               {stats.pendingGuides > 0 && (
                 <Button
-                  type="primary"
+                  // Not type="primary": index.css forces a gradient background on .ant-btn-primary
+                  // with !important, which hid this white button's purple label.
                   icon={<ArrowRightOutlined />}
                   onClick={() => navigate('/guides')}
                   style={{ background: '#fff', color: '#4f46e5', border: 'none', fontWeight: 700, borderRadius: 10 }}
@@ -183,49 +189,50 @@ export default function Dashboard() {
         </Row>
       </Card>
 
-      {/* 5 KPI Stat Cards */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
+      {/* 5 KPI Stat Cards (Responsive CSS Grid) */}
+      <div className="kpi-grid">
         {[
-          { title: 'Tổng người dùng', value: stats.totalUsers || 0, icon: <UserOutlined />, color: '#6366F1', bg: '#EEF2FF', growth: '+14%' },
-          { title: 'HDV đang hoạt động', value: stats.totalGuides || 0, icon: <TeamOutlined />, color: '#10B981', bg: '#ECFDF5', growth: '+8%' },
-          { title: 'Tổng số tour đặt', value: stats.totalBookings || 0, icon: <CalendarOutlined />, color: '#F59E0B', bg: '#FFFBEB', growth: '+22%' },
-          { title: 'Doanh thu sàn (10%)', value: `$${(stats.totalRevenue || 0).toFixed(2)}`, icon: <DollarOutlined />, color: '#0EA5E9', bg: '#F0F9FF', growth: '+18%' },
-          { title: 'Hồ sơ chờ duyệt', value: stats.pendingGuides || 0, icon: <ClockCircleOutlined />, color: '#EF4444', bg: '#FEF2F2', growth: 'Cần xử lý' },
+          { title: 'Tổng người dùng', value: stats.totalUsers || 0, icon: <UserOutlined />, color: '#6366F1', bg: '#EEF2FF' },
+          { title: 'HDV đang hoạt động', value: stats.totalGuides || 0, icon: <TeamOutlined />, color: '#10B981', bg: '#ECFDF5' },
+          { title: 'Tổng số tour đặt', value: stats.totalBookings || 0, icon: <CalendarOutlined />, color: '#F59E0B', bg: '#FFFBEB' },
+          { title: 'Doanh thu hoa hồng sàn', value: formatVND(stats.totalRevenue || 0), icon: <DollarOutlined />, color: '#0EA5E9', bg: '#F0F9FF' },
+          { title: 'Hồ sơ chờ duyệt', value: stats.pendingGuides || 0, icon: <ClockCircleOutlined />, color: '#EF4444', bg: '#FEF2F2', growth: (stats.pendingGuides || 0) > 0 ? 'Cần xử lý' : undefined },
         ].map(stat => (
-          <Col xs={24} sm={12} md={8} lg={4.8} style={{ flex: '0 0 20%', maxWidth: '20%' }} key={stat.title}>
-            <Card className="stat-card-hover" style={{ borderRadius: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                <div style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: stat.bg,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: stat.color,
-                  fontSize: 20
-                }}>
-                  {stat.icon}
-                </div>
-                <Tag color={stat.color === '#EF4444' ? 'red' : 'green'} style={{ borderRadius: 12, fontSize: 10 }}>
-                  <RiseOutlined /> {stat.growth}
-                </Tag>
+          <Card className="stat-card-hover" style={{ borderRadius: 16 }} key={stat.title}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+              <div style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: stat.bg,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: stat.color,
+                fontSize: 20
+              }}>
+                {stat.icon}
               </div>
-              <Text type="secondary" style={{ fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 4 }}>
-                {stat.title}
-              </Text>
-              <Statistic
-                value={stat.value}
-                valueStyle={{ fontSize: 24, fontWeight: 700, color: '#0F172A' }}
-                loading={loading}
-              />
-            </Card>
-          </Col>
+              {/* Only real signals here: no growth figure is computed by the backend yet. */}
+              {stat.growth ? (
+                <Tag color="red" style={{ borderRadius: 12, fontSize: 10 }}>
+                  {stat.growth}
+                </Tag>
+              ) : null}
+            </div>
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 4 }}>
+              {stat.title}
+            </Text>
+            <Statistic
+              value={stat.value}
+              valueStyle={{ fontSize: 24, fontWeight: 700, color: '#0F172A' }}
+              loading={loading}
+            />
+          </Card>
         ))}
-      </Row>
+      </div>
 
-      {/* Recharts Analytics Charts */}
+      {/* Recharts Analytics Charts (from /admin/reports) */}
       <Row gutter={[20, 20]} style={{ marginBottom: 24 }}>
         <Col xs={24} lg={16}>
           <Card
@@ -235,7 +242,7 @@ export default function Dashboard() {
                 <Text strong style={{ fontSize: 16 }}>Xu hướng doanh thu & tăng trưởng</Text>
               </Space>
             }
-            extra={<Tag color="indigo">6 tháng qua</Tag>}
+            extra={<Tag color="indigo">{revenueData.length} kỳ gần nhất</Tag>}
           >
             <ResponsiveContainer width="100%" height={290}>
               <AreaChart data={revenueData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
@@ -246,11 +253,11 @@ export default function Dashboard() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} />
-                <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip
+                <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} tickFormatter={formatMonthShort} />
+                <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} width={56} tickFormatter={formatVNDShort} />
+                <Tooltip labelFormatter={(m: any) => `Tháng ${String(formatMonthShort(m)).replace('T', '')}`}
                   contentStyle={{ background: '#0F172A', borderRadius: 12, color: '#fff', border: 'none' }}
-                  formatter={(v: any) => [`$${v}`, 'Doanh thu']}
+                  formatter={(v: any) => [formatVND(v), 'Doanh thu']}
                 />
                 <Area type="monotone" dataKey="revenue" stroke="#6366F1" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
               </AreaChart>
@@ -270,9 +277,12 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height={290}>
               <BarChart data={revenueData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} />
-                <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: '#0F172A', borderRadius: 12, color: '#fff', border: 'none' }} />
+                <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} tickFormatter={formatMonthShort} />
+                <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip
+                  labelFormatter={(m: any) => `Tháng ${String(formatMonthShort(m)).replace('T', '')}`}
+                  formatter={(v: any) => [v, 'Số tour']}
+                  contentStyle={{ background: '#0F172A', borderRadius: 12, color: '#fff', border: 'none' }} />
                 <Bar dataKey="bookings" fill="#0EA5E9" radius={[6, 6, 0, 0]} barSize={24} />
               </BarChart>
             </ResponsiveContainer>
@@ -309,13 +319,13 @@ export default function Dashboard() {
         footer={null}
         width={550}
       >
-        {selectedBooking && (
+        {selectedBooking && selectedStatusCfg && (
           <div style={{ padding: '8px 0', fontSize: 14 }}>
             <p><strong>Khách du lịch:</strong> {selectedBooking.touristId?.fullName} ({selectedBooking.touristId?.email})</p>
-            <p><strong>Hướng dẫn viên:</strong> {selectedBooking.guideId?.userId?.fullName}</p>
+            <p><strong>Hướng dẫn viên:</strong> {selectedBooking.guideId?.userId?.fullName || 'Chưa có'}</p>
             <p><strong>Ngày khởi hành:</strong> {new Date(selectedBooking.bookingDate).toLocaleDateString('vi-VN')}</p>
-            <p><strong>Tổng tiền:</strong> ${selectedBooking.totalAmount}</p>
-            <p><strong>Trạng thái:</strong> <Tag color="blue">{selectedBooking.status}</Tag></p>
+            <p><strong>Tổng tiền:</strong> {formatVND(selectedBooking.totalAmount)}</p>
+            <p><strong>Trạng thái:</strong> <Tag color={selectedStatusCfg.color}>{selectedStatusCfg.label}</Tag></p>
           </div>
         )}
       </Modal>

@@ -11,6 +11,16 @@ exports.register = async (req, res, next) => {
   try {
     const { email, password, fullName, nationality, role } = req.body;
 
+    // Only plain strings are accepted (an object such as {"$gt": ""} must never reach a database query).
+    if ([email, password, fullName].some((v) => typeof v !== 'string') || !email.trim() || !fullName.trim() || !password) {
+      return ApiResponse.error(res, 'Email, full name and password are required', 400);
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return ApiResponse.error(res, 'Invalid email address', 400);
+    }
+    if (String(password).length < 8) {
+      return ApiResponse.error(res, 'Password must be at least 8 characters', 400);
+    }
     if (!['TOURIST', 'GUIDE'].includes(role)) {
       return ApiResponse.error(res, 'Role must be TOURIST or GUIDE', 400);
     }
@@ -49,8 +59,11 @@ exports.register = async (req, res, next) => {
 exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+      return ApiResponse.error(res, 'Email and password are required', 400);
+    }
 
-    const user = await User.findOne({ email, deletedAt: null, isBlocked: false });
+    const user = await User.findOne({ email: email.trim().toLowerCase(), deletedAt: null, isBlocked: false });
     if (!user) return ApiResponse.error(res, 'Invalid email or password', 401);
 
     if (!user.passwordHash) {

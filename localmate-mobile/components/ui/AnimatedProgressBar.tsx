@@ -71,7 +71,7 @@ export function AnimatedProgressBar({
       {(label || showValue) ? (
         <View className="mb-1.5 flex-row items-center justify-between">
           {label ? (
-            <Text className="text-caption font-medium text-muted-foreground">{label}</Text>
+            <Text style={[typography.caption, { color: palette.mutedForeground }]}>{label}</Text>
           ) : (
             <View />
           )}

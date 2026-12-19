@@ -14,13 +14,18 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useSocket } from '../../contexts/SocketContext';
 import { bookingService } from '../../services/booking.service';
+import { guideService } from '../../services/guide.service';
+import api from '../../services/api';
+import { ENDPOINTS } from '../../constants/api';
 import {
   calculateDistance,
   DEFAULT_HANOI_COORDS,
   formatDistance,
   LANDMARK_COORDINATES,
 } from '../../utils/geo';
+import { CURRENCY_CODE, formatVND, roundVND } from '../../lib/currency';
 import { typography, useAppTheme, withAlpha } from '../../lib/theme';
 import {
   AnimatedEntry,
@@ -34,13 +39,22 @@ import {
   EmptyState,
   HeroCard,
   IconTile,
+  PressableScale,
   Screen,
   SectionHeader,
   SkeletonListItem,
   Sparkline,
 } from '../../components/ui';
 
-const WEEKLY_EARNINGS_SERIES = [42, 68, 55, 92, 84, 110, 125.5];
+// Placeholder weekly earnings (VND) for the sparkline.
+const WEEKLY_EARNINGS_SERIES = [180000, 280000, 230000, 380000, 350000, 460000, 520000];
+
+// The tourist pays basePrice; the platform keeps platformFee (25%) and the guide earns the rest.
+function guideEarning(b: any): number {
+  const price = Number(b?.basePrice ?? b?.totalAmount ?? 0);
+  const fee = Number(b?.platformFee ?? price * 0.25);
+  return roundVND(price - fee);
+}
 
 function stripTrailingStatusEmoji(text: string): string {
   return text.replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\u200D]+$/gu, '').trim();
@@ -48,10 +62,12 @@ function stripTrailingStatusEmoji(text: string): string {
 
 export default function GuideHomeScreen() {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const dateLocale = language === 'vi' ? 'vi-VN' : 'en-US';
   const { palette, isDark } = useAppTheme();
 
   const [isOnline, setIsOnline] = useState(true);
+  const [totalEarned, setTotalEarned] = useState(0);
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,6 +83,8 @@ export default function GuideHomeScreen() {
         bookingService.getGuideBookings('CONFIRMED').catch(() => ({ data: [], pagination: { total: 0 } })),
         bookingService.getGuideBookings('COMPLETED').catch(() => ({ data: [], pagination: { total: 0 } })),
       ]);
+      // Real lifetime earnings (net of the platform commission) from the guide's wallet.
+      api.get(ENDPOINTS.WALLET_ME).then((r) => setTotalEarned(r.data?.data?.totalEarned || 0)).catch(() => {});
       const pendings = pendingData?.data || [];
       setBookings(pendings);
       setStats({
@@ -100,6 +118,14 @@ export default function GuideHomeScreen() {
         console.log('Location permission fallback to default');
       });
 
+    // A guide who has not been approved yet finishes the application first.
+    guideService
+      .getMyProfile()
+      .then((p) => {
+        if (active && p && !p.isApproved) router.replace('/(guide)/pending' as any);
+      })
+      .catch(() => {});
+
     Promise.resolve().then(() => {
       if (active) void loadData();
     });
@@ -119,6 +145,38 @@ export default function GuideHomeScreen() {
     return () => clearInterval(interval);
   }, [incomingBooking, countdown]);
 
+  // A tourist just booked this guide: show the request straight away.
+  const { socket } = useSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const onNewBooking = async (b: any) => {
+      try {
+        const full = b?._id ? await bookingService.getById(b._id) : b;
+        setIncomingBooking(full);
+        setCountdown(15);
+      } catch {
+        setIncomingBooking(b);
+        setCountdown(15);
+      }
+      void loadData();
+    };
+    socket.on('booking:new', onNewBooking);
+    return () => {
+      socket.off('booking:new', onNewBooking);
+    };
+  }, [socket, loadData]);
+
+  const handleRejectTour = async (id?: string) => {
+    setIncomingBooking(null);
+    if (!id) return;
+    try {
+      await bookingService.reject(id, 'Hướng dẫn viên không thể nhận lịch này');
+      void loadData();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const handleAcceptTour = async (id: string) => {
     try {
       await bookingService.confirm(id);
@@ -130,8 +188,13 @@ export default function GuideHomeScreen() {
   };
 
   const getBookingDistance = (bookingItem: any) => {
+    // Prefer the real coordinates stored on the location ([lng, lat] GeoJSON).
+    const geo = bookingItem?.locationId?.coordinates?.coordinates;
     const locName = bookingItem?.locationId?.name || 'Hồ Hoàn Kiếm';
-    const coords = LANDMARK_COORDINATES[locName] || DEFAULT_HANOI_COORDS;
+    const coords =
+      Array.isArray(geo) && (geo[0] || geo[1])
+        ? { lat: geo[1], lng: geo[0] }
+        : LANDMARK_COORDINATES[locName] || DEFAULT_HANOI_COORDS;
     const dist = calculateDistance(guideCoords.lat, guideCoords.lng, coords.lat, coords.lng);
     return formatDistance(dist);
   };
@@ -152,12 +215,12 @@ export default function GuideHomeScreen() {
       {/* Top Header + Availability Toggle */}
       <AnimatedEntry index={0} className="px-screen-x pt-2 pb-4">
         <View className="flex-row items-center justify-between gap-3">
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <Text style={[typography.overline, { color: palette.primaryRole }]}>
               {t('guideWelcome')}
             </Text>
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               className="mt-1"
               style={[typography.title2, { color: palette.foreground }]}
             >
@@ -166,7 +229,7 @@ export default function GuideHomeScreen() {
           </View>
 
           <View
-            className="flex-row items-center gap-2 rounded-full pl-3 pr-2 py-1.5"
+            className="shrink-0 flex-row items-center gap-2 rounded-full pl-3 pr-2 py-1.5"
             style={{
               backgroundColor: palette.surfaceRaised,
               borderWidth: 1,
@@ -174,7 +237,7 @@ export default function GuideHomeScreen() {
             }}
           >
             <Badge
-              label={isOnline ? 'Online' : 'Offline'}
+              label={isOnline ? t('guideBooking_online') : t('guideBooking_offline')}
               tone={isOnline ? 'success' : 'neutral'}
               dot
               size="sm"
@@ -195,12 +258,12 @@ export default function GuideHomeScreen() {
             isOnline ? t('driverStatusOnline') : t('driverStatusOffline'),
           )}
           title={t('todayIncome')}
-          metricValue="$125.50"
-          metricLabel="USD"
+          metricValue={formatVND(totalEarned)}
+          metricLabel={CURRENCY_CODE}
           subtitle={
             isOnline
-              ? 'Tự động nhận thông báo khi có du khách đặt tour gần bạn'
-              : 'Bật trạng thái để sẵn sàng nhận yêu cầu dẫn tour'
+              ? t('guideBooking_heroOnlineSub')
+              : t('guideBooking_heroOfflineSub')
           }
           ctaLabel={t('viewWallet')}
           ctaIcon={Wallet}
@@ -216,7 +279,7 @@ export default function GuideHomeScreen() {
             icon={CalendarCheck}
             iconTone="primary"
             label={t('pendingRequests')}
-            title={`${stats.confirmed} Active · ${stats.pending} Pending`}
+            title={t('guideBooking_activePending', { active: stats.confirmed, pending: stats.pending })}
             trend="+14%"
             trendTone="success"
             onPress={() => router.push('/(guide)/bookings')}
@@ -225,7 +288,7 @@ export default function GuideHomeScreen() {
               <View className="flex-1">
                 <AnimatedProgressBar
                   progress={Math.min(100, Math.max(25, totalTours * 2))}
-                  label="Monthly goal"
+                  label={t('guideBooking_monthlyGoal')}
                   showValue
                 />
               </View>
@@ -239,7 +302,7 @@ export default function GuideHomeScreen() {
             iconTone="info"
             label={t('acceptanceRate')}
             value={`${totalTours}`}
-            subtitle="tours"
+            subtitle={t('guideBooking_tours')}
             onPress={() => router.push('/(guide)/bookings')}
           />
 
@@ -249,7 +312,7 @@ export default function GuideHomeScreen() {
             iconTone="accent"
             label={t('driverRating')}
             value="4.9"
-            subtitle="Verified guide"
+            subtitle={t('guideBooking_verifiedGuide')}
           />
         </BentoGrid>
       </AnimatedEntry>
@@ -307,24 +370,25 @@ export default function GuideHomeScreen() {
         ) : (
           <View className="gap-3">
             {bookings.map((b) => (
-              <Card
-                key={b._id}
-                variant="raised"
-                padding="md"
-                onPress={() => router.push(`/(guide)/bookings/${b._id}`)}
-              >
+              <Card key={b._id} variant="raised" padding="md">
+                {/* Summary is pressable; the accept button stays outside it (no nested buttons on web). */}
+                <PressableScale
+                  onPress={() => router.push(`/(guide)/bookings/${b._id}`)}
+                  scaleTo={0.985}
+                  haptic="light"
+                >
                 <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-row items-center gap-3 flex-1">
+                  <View className="flex-row items-center gap-3 flex-1 min-w-0">
                     <IconTile icon={UserIcon} tone="primary" size="md" shape="round" />
-                    <View className="flex-1">
+                    <View className="flex-1 min-w-0">
                       <Text
-                        numberOfLines={1}
-                        style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+                        numberOfLines={2}
+                        style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
                       >
-                        {b.touristId?.fullName || 'John Smith'}
+                        {b.touristId?.fullName || t('guideBooking_tourist')}
                       </Text>
-                      <Text className="text-caption text-muted-foreground" style={typography.numeric}>
-                        {new Date(b.bookingDate).toLocaleDateString()} · {b.startTime}-{b.endTime}
+                      <Text style={[typography.caption, typography.numeric, { color: palette.mutedForeground }]}>
+                        {new Date(b.bookingDate).toLocaleDateString(dateLocale)} · {b.startTime}-{b.endTime}
                       </Text>
                     </View>
                   </View>
@@ -336,16 +400,21 @@ export default function GuideHomeScreen() {
                       { color: palette.primaryRole },
                     ]}
                   >
-                    ${b.basePrice || b.totalAmount}
+                    {formatVND(guideEarning(b))}
                   </Text>
                 </View>
 
                 <View className="mt-3 flex-row items-center gap-1.5">
                   <MapPin size={14} color={palette.subtle} strokeWidth={1.9} />
-                  <Text numberOfLines={1} className="text-caption text-muted-foreground flex-1">
+                  <Text
+                    numberOfLines={2}
+                    className="flex-1"
+                    style={[typography.caption, { color: palette.mutedForeground }]}
+                  >
                     {b.locationId?.name || 'Hồ Hoàn Kiếm'} ({getBookingDistance(b)})
                   </Text>
                 </View>
+                </PressableScale>
 
                 <View className="mt-3">
                   <Button
@@ -353,7 +422,7 @@ export default function GuideHomeScreen() {
                     size="md"
                     onPress={() => void handleAcceptTour(b._id)}
                   >
-                    Chấp nhận Dẫn Tour
+                    {t('guideBooking_acceptTour')}
                   </Button>
                 </View>
               </Card>
@@ -375,25 +444,28 @@ export default function GuideHomeScreen() {
         >
           <Card variant="raised" padding="lg" shadowLevel="lg" className="w-full gap-4">
             <View className="flex-row items-center justify-between">
-              <Badge label="NEW TOUR REQUEST" tone="primary" icon={BellRing} size="md" />
+              <Badge label={t('guideBooking_newTourRequest')} tone="primary" icon={BellRing} size="md" />
               <Badge label={`${countdown}s`} tone="danger" size="md" />
             </View>
 
             <View className="gap-1.5">
               <Text style={[typography.title2, { color: palette.foreground }]}>
-                {incomingBooking?.touristId?.fullName || 'John Smith'}
+                {incomingBooking?.touristId?.fullName || t('guideBooking_tourist')}
               </Text>
               <View className="flex-row items-center gap-1.5">
                 <Clock size={14} color={palette.subtle} strokeWidth={1.9} />
-                <Text className="text-callout text-muted-foreground" style={typography.numeric}>
+                <Text style={[typography.callout, typography.numeric, { color: palette.mutedForeground }]}>
                   {incomingBooking?.bookingDate
-                    ? new Date(incomingBooking.bookingDate).toLocaleDateString()
-                    : 'Today'}
+                    ? new Date(incomingBooking.bookingDate).toLocaleDateString(dateLocale)
+                    : t('guideBooking_today')}
                 </Text>
               </View>
               <View className="flex-row items-center gap-1.5">
                 <MapPin size={14} color={palette.subtle} strokeWidth={1.9} />
-                <Text className="text-callout text-muted-foreground flex-1">
+                <Text
+                  className="flex-1"
+                  style={[typography.callout, { color: palette.mutedForeground }]}
+                >
                   {incomingBooking?.locationId?.name || 'Hồ Hoàn Kiếm'} (
                   {getBookingDistance(incomingBooking)})
                 </Text>
@@ -408,7 +480,7 @@ export default function GuideHomeScreen() {
             >
               <View className="flex-row items-center gap-2">
                 <DollarSign size={18} color={palette.primaryRole} strokeWidth={2.1} />
-                <Text className="text-callout font-medium text-foreground">Thu nhập net</Text>
+                <Text className="text-callout font-medium text-foreground">{t('earnings')}</Text>
               </View>
               <Text
                 style={[
@@ -417,7 +489,7 @@ export default function GuideHomeScreen() {
                   { color: palette.primaryRole },
                 ]}
               >
-                ${incomingBooking?.basePrice || 25}
+                {formatVND(incomingBooking ? guideEarning(incomingBooking) : 0)}
               </Text>
             </View>
 
@@ -426,10 +498,10 @@ export default function GuideHomeScreen() {
                 <Button
                   variant="secondary"
                   size="md"
-                  onPress={() => setIncomingBooking(null)}
+                  onPress={() => void handleRejectTour(incomingBooking?._id)}
                   textClassName="text-danger"
                 >
-                  Từ chối
+                  {t('guideBooking_reject')}
                 </Button>
               </View>
               <View className="flex-1">
@@ -438,7 +510,7 @@ export default function GuideHomeScreen() {
                   size="md"
                   onPress={() => void handleAcceptTour(incomingBooking?._id)}
                 >
-                  {`Chấp nhận (${countdown}s)`}
+                  {t('guideBooking_acceptWithCountdown', { seconds: countdown })}
                 </Button>
               </View>
             </View>

@@ -1,89 +1,103 @@
 import { test, expect } from '@playwright/test';
-import { setupMockApiRoutes, injectAdminAuth } from './fixtures/mock-routes';
+import { attachRuntimeMonitor, authenticateAdminSession, BACKEND_API_URL } from './fixtures/test-helpers';
 
-test.describe('Module 2: Dashboard & Overview (Bảng điều khiển & Thống kê)', () => {
+test.describe('Module 2: Bảng điều khiển & Điều hướng (Dashboard & Layout)', () => {
 
-  test.beforeEach(async ({ page }) => {
-    await setupMockApiRoutes(page);
-    await injectAdminAuth(page);
+  test.beforeEach(async ({ page, request }) => {
+    await authenticateAdminSession(page, request);
+  });
+
+  test('TC-DASH-01: Hiển thị 5 KPI Cards đúng số liệu từ Backend', async ({ page, request }) => {
+    const warnings: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'warning' && msg.text().includes('deprecated')) {
+        warnings.push(msg.text());
+      }
+    });
+    const monitor = attachRuntimeMonitor(page);
+
+    const session = await authenticateAdminSession(page, request);
+    const dashApiRes = await request.get(`${BACKEND_API_URL}/admin/dashboard`, {
+      headers: { Authorization: `Bearer ${session.accessToken}` },
+    });
+    const dashJson = await dashApiRes.json();
+
     await page.goto('/');
+    await expect(page.getByText(/Chào mừng trở lại, Quản trị viên LocalMate!/)).toBeVisible();
+
+    await expect(page.getByText('Tổng người dùng')).toBeVisible();
+    await expect(page.getByText('HDV đang hoạt động')).toBeVisible();
+    await expect(page.getByText('Tổng số tour đặt')).toBeVisible();
+    await expect(page.getByText('Doanh thu hoa hồng sàn')).toBeVisible();
+    await expect(page.getByText('Hồ sơ chờ duyệt')).toBeVisible();
+
+    await expect(page.locator('.ant-statistic-content-value').first()).toContainText(String(dashJson.data.totalUsers));
+    expect(warnings, `Antd deprecation warnings: ${warnings.join(' | ')}`).toEqual([]);
+
+    monitor.assertClean();
   });
 
-  test('TC-DASH-01: Hiển thị đầy đủ các chỉ số thống kê quan trọng (KPI Cards)', async ({ page }) => {
-    await expect(page.getByText('Welcome back, LocalMate Admin! 👋')).toBeVisible();
+  test('TC-DASH-02: Biểu đồ Doanh thu & Số lượng đặt tour render với dữ liệu thật', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
+    await page.goto('/');
 
-    // 1. Thẻ Total Users
-    await expect(page.getByText('Total Users')).toBeVisible();
-    await expect(page.getByText('128')).toBeVisible();
+    await expect(page.getByText('Xu hướng doanh thu & tăng trưởng')).toBeVisible();
+    await expect(page.getByText('Số lượng đặt tour')).toBeVisible();
+    await expect(page.locator('.recharts-wrapper').first()).toBeVisible();
+    await expect(page.locator('.recharts-wrapper').nth(1)).toBeVisible();
 
-    // 2. Thẻ Active Guides
-    await expect(page.getByText('Active Guides')).toBeVisible();
-    await expect(page.getByText('34')).toBeVisible();
-
-    // 3. Thẻ Total Bookings
-    await expect(page.getByText('Total Bookings')).toBeVisible();
-    await expect(page.getByText('245')).toBeVisible();
-
-    // 4. Thẻ Platform Revenue
-    await expect(page.getByText('Platform Revenue')).toBeVisible();
-
-    // 5. Thẻ Pending Approvals
-    await expect(page.getByText('Pending Approvals')).toBeVisible();
+    monitor.assertClean();
   });
 
-  test('TC-DASH-02: Hiển thị các biểu đồ trực quan hóa dữ liệu (Recharts)', async ({ page }) => {
-    // Biểu đồ doanh thu
-    await expect(page.getByText('Revenue & Growth Trend')).toBeVisible();
-    const areaChart = page.locator('.recharts-wrapper').first();
-    await expect(areaChart).toBeVisible();
+  test('TC-DASH-03: Bảng Hoạt động đặt tour gần đây & Modal chi tiết + Xem tất cả tour', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
+    await page.goto('/');
 
-    // Biểu đồ lượng đặt theo tháng
-    await expect(page.getByText('Bookings Volume')).toBeVisible();
+    await expect(page.getByText('Hoạt động đặt tour gần đây')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Khách du lịch' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Hướng dẫn viên' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Ngày khởi hành' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Tổng tiền' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Trạng thái' })).toBeVisible();
+
+    // Mở modal chi tiết của dòng đầu tiên
+    await page.getByRole('button', { name: /Chi tiết/i }).first().click();
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await expect(modal.getByText(/Chi tiết đơn tour #/)).toBeVisible();
+    // Trạng thái trong modal phải được Việt hóa (không để raw uppercase)
+    await expect(modal).not.toContainText(/\b(PENDING|CONFIRMED|COMPLETED|CANCELLED|REJECTED)\b/);
+
+    await page.locator('.ant-modal-close').first().click();
+    await expect(modal).not.toBeVisible();
+
+    // Bấm Xem tất cả tour chuyển sang /bookings
+    await page.getByRole('button', { name: /Xem tất cả tour/i }).click();
+    await page.waitForURL('**/bookings');
+
+    monitor.assertClean();
   });
 
-  test('TC-DASH-03: Hiển thị danh sách Đơn đặt tour gần đây (Recent Bookings Table)', async ({ page }) => {
-    await expect(page.getByText('Recent Bookings Activity')).toBeVisible();
+  test('TC-DASH-04: Thu gọn/mở rộng Sidebar & Ô tìm kiếm Header hoạt động', async ({ page }) => {
+    const monitor = attachRuntimeMonitor(page);
+    await page.goto('/');
 
-    // Kiểm tra các cột trong bảng
-    await expect(page.getByRole('columnheader', { name: 'Tourist' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Guide' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Booking Date' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Total Amount' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
-
-    // Kiểm tra dữ liệu dòng
-    await expect(page.getByText('Sarah Jenkins')).toBeVisible();
-    await expect(page.getByText('Kenji Sato')).toBeVisible();
-  });
-
-  test('TC-DASH-04: Mở modal xem chi tiết Booking từ Dashboard', async ({ page }) => {
-    // Click vào nút Details của dòng đầu tiên
-    const detailBtn = page.getByRole('button', { name: 'Details' }).first();
-    await detailBtn.click();
-
-    // Modal chi tiết xuất hiện
-    await expect(page.getByText(/Booking #/)).toBeVisible();
-
-    // Đóng modal
-    const closeBtn = page.locator('.ant-modal-close').first();
-    await closeBtn.click();
-    await expect(page.getByText(/Booking #/)).not.toBeVisible();
-  });
-
-  test('TC-DASH-05: Thu gọn và mở rộng thanh Sidebar (Collapse Sidebar)', async ({ page }) => {
     const sider = page.locator('.ant-layout-sider');
     await expect(sider).toBeVisible();
 
-    // Click nút toggle collapse
     const toggleBtn = page.locator('.ant-layout-header button').first();
     await toggleBtn.click();
-
-    // Kiểm tra class collapsed của Ant Design
     await expect(page.locator('.ant-layout-sider-collapsed')).toBeVisible();
-
-    // Click lại để mở rộng
     await toggleBtn.click();
     await expect(page.locator('.ant-layout-sider-collapsed')).not.toBeVisible();
-  });
 
+    // Ô tìm kiếm toàn cục trên header -> nhập "John Smith" + Enter phải điều hướng và lọc kết quả
+    const globalSearch = page.getByPlaceholder('Tìm kiếm HDV, tour, người dùng...');
+    await globalSearch.fill('John Smith');
+    await globalSearch.press('Enter');
+    await page.waitForURL(/\/users/);
+    await expect(page.locator('table').getByText('John Smith')).toBeVisible();
+
+    monitor.assertClean();
+  });
 });

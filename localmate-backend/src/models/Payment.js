@@ -10,7 +10,7 @@ const paymentSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   platformFee: { type: Number, required: true },
   guideAmount: { type: Number, required: true },
-  currency: { type: String, default: 'usd' },
+  currency: { type: String, default: 'vnd' },
   status: {
     type: String,
     enum: ['PENDING', 'HELD', 'RELEASED', 'REFUNDED', 'PARTIALLY_REFUNDED'],

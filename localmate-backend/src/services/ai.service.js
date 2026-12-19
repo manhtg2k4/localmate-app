@@ -1,90 +1,105 @@
 const axios = require('axios');
 const Location = require('../models/Location');
 
+// Vietnamese / English cue words -> Location.category. Mirrors the n8n workflow's ranking.
+const CATEGORY_CUES = {
+  FOOD: /ẩm thực|món|ăn|quán|food|eat|cuisine/i,
+  NATURE: /thiên nhiên|núi|biển|vịnh|hang|trekking|leo|nature|beach|mountain|hiking/i,
+  CULTURE: /văn hóa|văn hoá|lịch sử|di tích|bảo tàng|phố cổ|culture|history|heritage|museum/i,
+  RELIGIOUS: /chùa|đền|tâm linh|pagoda|temple|religious/i,
+  SHOPPING: /mua sắm|chợ|shopping|market/i,
+  ENTERTAINMENT: /giải trí|vui chơi|về đêm|entertainment|nightlife|show/i,
+};
+const CATEGORY_VI = {
+  FOOD: 'ẩm thực', NATURE: 'thiên nhiên', CULTURE: 'văn hóa – lịch sử',
+  RELIGIOUS: 'tâm linh', SHOPPING: 'mua sắm', ENTERTAINMENT: 'giải trí',
+};
+
+const rankByKeywords = (locations, preferences) => {
+  const words = preferences.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2);
+  return locations
+    .map(l => {
+      const haystack = [l.name, l.description, ...(l.tags || [])].join(' ').toLowerCase();
+      const categoryHit = CATEGORY_CUES[l.category]?.test(preferences) ? 3 : 0;
+      const wordHits = words.filter(w => haystack.includes(w)).length;
+      return { l, score: categoryHit + wordHits + (l.ratingAvg || 0) / 10 };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ l }) => ({
+      location_id: l._id,
+      name: l.name,
+      reason: `Địa điểm ${CATEGORY_VI[l.category] || 'nổi bật'} tại ${l.city}`
+        + ((l.tags || []).length ? `, nổi bật với ${l.tags.slice(0, 3).join(', ')}.` : '.')
+        + (l.ratingAvg ? ` Được du khách đánh giá ${l.ratingAvg.toFixed(1)}/5.` : ''),
+      category: l.category,
+      estimated_cost: l.priceRange,
+      best_time: l.category === 'FOOD' ? 'Buổi tối' : 'Sáng sớm hoặc chiều muộn'
+    }));
+};
+
+// The recommendation engine runs as an n8n workflow (n8n/recommend-workflow.json).
+// The backend sends the tourist's preferences together with the active locations, so n8n can
+// only pick places that really exist. If n8n is down, the same ranking runs locally.
+const recommendWebhookUrl = () =>
+  process.env.N8N_RECOMMEND_WEBHOOK_URL
+  || (process.env.N8N_WEBHOOK_URL || 'http://localhost:5678/webhook/localmate-chat')
+    .replace(/localmate-chat\/?$/, 'localmate-recommend');
+
 const getRecommendations = async (preferences, city = null) => {
   const query = { isActive: true };
-  if (city) query.city = new RegExp(city, 'i');
+  if (city) query.city = new RegExp(require('../utils/helpers').escapeRegex(city), 'i');
 
   const locations = await Location.find(query)
     .limit(50)
-    .select('name category priceRange city tags _id description')
+    .select('name category priceRange city tags _id description ratingAvg')
     .lean();
 
   if (locations.length === 0) {
-    return { recommendations: [] };
+    return { recommendations: [], source: 'empty' };
   }
 
-  const locationsContext = JSON.stringify(
-    locations.map(l => ({
-      id: l._id,
-      name: l.name,
-      category: l.category,
-      price_range: l.priceRange,
-      city: l.city,
-      tags: l.tags || []
-    }))
-  );
-
   try {
-    const response = await axios.post(
-      'https://api.anthropic.com/v1/messages',
+    const { data } = await axios.post(
+      recommendWebhookUrl(),
       {
-        model: 'claude-3-haiku-20240307',
-        max_tokens: 2000,
-        system: `You are an expert Vietnam travel consultant with 10 years experience.
-                 Respond with VALID JSON ONLY. No markdown, no extra text.
-                 Only recommend locations from the provided list.
-                 Never invent locations not in the list.`,
-        messages: [{
-          role: 'user',
-          content: `Tourist preferences: "${preferences}"
-                    
-                    Available locations in our database:
-                    ${locationsContext}
-                    
-                    Return this exact JSON format:
-                    {
-                      "recommendations": [
-                        {
-                          "location_id": "mongodb_id_string",
-                          "name": "location name",
-                          "reason": "why this matches preferences in 2 sentences",
-                          "category": "CULTURE|FOOD|NATURE|SHOPPING|ENTERTAINMENT|RELIGIOUS",
-                          "estimated_cost": "FREE|BUDGET|MODERATE|EXPENSIVE",
-                          "best_time": "best time to visit"
-                        }
-                      ]
-                    }
-                    Return 5 to 8 recommendations ordered by best match.`
-        }]
+        preferences,
+        city,
+        locations: locations.map(l => ({
+          id: String(l._id),
+          name: l.name,
+          category: l.category,
+          price_range: l.priceRange,
+          city: l.city,
+          tags: l.tags || [],
+          description: l.description || '',
+          rating: l.ratingAvg || 0
+        }))
       },
-      {
-        headers: {
-          'x-api-key': process.env.ANTHROPIC_API_KEY,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json'
-        },
-        timeout: 30000
-      }
+      { timeout: 8000 }
     );
 
-    const text = response.data.content[0].text;
-    const result = JSON.parse(text);
-    return result;
+    // Keep only places from the list we sent, whatever the workflow returns.
+    const known = new Map(locations.map(l => [String(l._id), l]));
+    const recommendations = (Array.isArray(data?.recommendations) ? data.recommendations : [])
+      .filter(r => known.has(String(r.location_id)))
+      .slice(0, 5)
+      .map(r => {
+        const l = known.get(String(r.location_id));
+        return {
+          location_id: l._id,
+          name: l.name,
+          reason: r.reason || '',
+          category: l.category,
+          estimated_cost: l.priceRange,
+          best_time: r.best_time || ''
+        };
+      });
+    if (recommendations.length === 0) throw new Error('n8n returned no usable recommendations');
+    return { recommendations, source: 'n8n' };
   } catch (err) {
-    console.error('AI service error:', err.message);
-    // Fallback: return top rated locations
-    return {
-      recommendations: locations.slice(0, 5).map(l => ({
-        location_id: l._id,
-        name: l.name,
-        reason: 'Popular destination in Vietnam, highly recommended.',
-        category: l.category,
-        estimated_cost: l.priceRange,
-        best_time: 'Morning or late afternoon'
-      }))
-    };
+    console.error('n8n recommend workflow unavailable, using local ranking:', err.message);
+    return { recommendations: rankByKeywords(locations, preferences).slice(0, 5), source: 'fallback' };
   }
 };
 
-module.exports = { getRecommendations };
+module.exports = { getRecommendations, rankByKeywords };

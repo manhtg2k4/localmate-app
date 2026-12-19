@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, RefreshControl, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Heart, MapPin, Star, User as UserIcon } from 'lucide-react-native';
 import { locationService } from '../../../services/location.service';
+import { bookmarkService } from '../../../services/bookmark.service';
 import { guideService } from '../../../services/guide.service';
+import { useLanguage } from '../../../contexts/LanguageContext';
+import { formatVND } from '../../../lib/currency';
 import { spacing, typography, useAppTheme, withAlpha } from '../../../lib/theme';
 import {
   AnimatedEntry,
@@ -21,12 +23,13 @@ import {
   SkeletonCard,
   SkeletonListItem,
 } from '../../../components/ui';
+import { goBack } from '../../../lib/navigation';
 
-const FAVORITES_PLACES_KEY = '@localmate_fav_places';
 
 export default function LocationDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette, isDark } = useAppTheme();
+  const { t } = useLanguage();
   const [location, setLocation] = useState<any>(null);
   const [guides, setGuides] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,11 +64,7 @@ export default function LocationDetailScreen() {
   const checkFavorite = useCallback(async () => {
     if (!id) return;
     try {
-      const favStr = await AsyncStorage.getItem(FAVORITES_PLACES_KEY);
-      if (favStr) {
-        const favs: string[] = JSON.parse(favStr);
-        setIsFavorite(favs.includes(id));
-      }
+      setIsFavorite(await bookmarkService.isBookmarked('location', id));
     } catch (err) {
       console.error(err);
     }
@@ -82,37 +81,42 @@ export default function LocationDetailScreen() {
   const toggleFavorite = async () => {
     if (!id) return;
     try {
-      const favStr = await AsyncStorage.getItem(FAVORITES_PLACES_KEY);
-      let favs: string[] = favStr ? JSON.parse(favStr) : [];
-      if (isFavorite) {
-        favs = favs.filter((favId) => favId !== id);
-        setIsFavorite(false);
-        Alert.alert('Removed', 'Removed place from your saved favorites.');
-      } else {
-        favs.push(id);
-        setIsFavorite(true);
-        Alert.alert('Saved!', 'Place saved to your favorites.');
-      }
-      await AsyncStorage.setItem(FAVORITES_PLACES_KEY, JSON.stringify(favs));
-    } catch (err) {
+      const saved = await bookmarkService.toggle('location', id);
+      setIsFavorite(saved);
+      Alert.alert(
+        saved ? t('touristDiscovery_placeSavedTitle') : t('touristDiscovery_removedTitle'),
+        saved ? t('touristDiscovery_placeSaved') : t('touristDiscovery_placeRemoved'),
+      );
+    } catch (err: any) {
       console.error(err);
+      Alert.alert(t('common_error'), err.response?.data?.message || t('touristDiscovery_favoriteUpdateFailed'));
     }
   };
+
+  // API enums (CULTURE, BUDGET...) are shown through translated labels; unknown values fall back to the raw text.
+  const enumLabel = (prefix: string, value?: string) => {
+    if (!value) return '';
+    const key = `touristDiscovery_${prefix}_${value.toLowerCase()}`;
+    const label = t(key);
+    return label === key ? value : label;
+  };
+  const categoryLabel = enumLabel('cat', location?.category);
+  const priceLabel = location?.priceRange ? enumLabel('price', location.priceRange) : t('touristDiscovery_price_free');
 
   return (
     <Screen
       edges={['top', 'bottom', 'left', 'right']}
       header={
         <GlassHeader
-          onBack={() => router.back()}
-          title={location?.name || 'Destination'}
+          onBack={() => goBack('/(tourist)')}
+          title={location?.name || t('touristDiscovery_destination')}
           scrollY={scrollY}
           transparentInitially={Boolean(location)}
           rightSlot={
             <PressableScale
               onPress={toggleFavorite}
               haptic="selection"
-              accessibilityLabel={isFavorite ? 'Remove favorite' : 'Add favorite'}
+              accessibilityLabel={isFavorite ? t('touristDiscovery_removeFavorite') : t('touristDiscovery_addFavorite')}
               className="h-10 w-10 items-center justify-center rounded-full"
               style={{
                 backgroundColor: palette.surfaceRaised,
@@ -141,9 +145,9 @@ export default function LocationDetailScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load destination"
-            description="Unable to fetch place details right now."
-            actionLabel="Retry"
+            title={t('touristDiscovery_locationLoadFailedTitle')}
+            description={t('touristDiscovery_locationLoadFailedDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadLocationData();
@@ -174,7 +178,7 @@ export default function LocationDetailScreen() {
         >
           <AnimatedEntry index={0}>
             <Card variant="raised" padding="none">
-              <View className="relative">
+              <View className="relative overflow-hidden rounded-t-xl">
                 <Image
                   source={{
                     uri:
@@ -210,32 +214,33 @@ export default function LocationDetailScreen() {
 
               <View className="p-5 gap-3">
                 <View className="flex-row items-start justify-between gap-2">
-                  <View className="flex-1">
+                  <View className="flex-1 min-w-0">
                     <Text style={[typography.title1, { color: palette.foreground }]}>
                       {location.name}
                     </Text>
                     <View className="mt-1.5 flex-row items-center gap-1.5">
                       <MapPin size={14} color={palette.primaryRole} strokeWidth={2} />
-                      <Text className="text-callout text-muted-foreground">
-                        {location.city} · {location.category}
+                      <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+                        {location.city} · {categoryLabel}
                       </Text>
                     </View>
                   </View>
-                  <Badge label={location.priceRange || 'Free Entry'} tone="primary" size="md" />
+                  <View className="shrink-0">
+                    <Badge label={priceLabel} tone="primary" size="md" />
+                  </View>
                 </View>
 
                 <Divider />
 
                 <View>
                   <Text style={[typography.headline, { color: palette.foreground }]}>
-                    About this Place
+                    {t('touristDiscovery_aboutPlace')}
                   </Text>
                   <Text
                     className="mt-1.5"
                     style={[typography.body, { color: palette.mutedForeground }]}
                   >
-                    {location.description ||
-                      'Explore this amazing destination with top-rated local guides.'}
+                    {location.description || t('touristDiscovery_placeDescFallback')}
                   </Text>
                 </View>
               </View>
@@ -244,34 +249,36 @@ export default function LocationDetailScreen() {
 
           <AnimatedEntry index={1} className="mt-section-gap">
             <Text className="mb-3" style={[typography.headline, { color: palette.foreground }]}>
-              Local Guides in {location.city}
+              {t('touristDiscovery_localGuidesIn', { city: location.city })}
             </Text>
 
             {guides.length === 0 ? (
               <Card variant="raised" padding="none">
                 <EmptyState
                   icon={UserIcon}
-                  title="No guides yet"
-                  description="No local guides found for this city yet."
+                  title={t('touristDiscovery_noGuidesTitle')}
+                  description={t('touristDiscovery_noGuidesDesc')}
                 />
               </Card>
             ) : (
               <Card variant="raised" padding="none">
                 {guides.map((guide, idx) => (
                   <View key={guide._id}>
+                    {/* Row = pressable guide info + sibling button (a button nested in a button is invalid on web). */}
+                    <View className="flex-row items-center gap-3 pr-4">
                     <PressableScale
                       onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}
                       scaleTo={0.985}
                       haptic="light"
-                      className="flex-row items-center justify-between gap-3 p-4"
+                      className="flex-1 min-w-0 flex-row items-center gap-3 py-4 pl-4"
                     >
                       <IconTile icon={UserIcon} tone="primary" size="md" shape="round" />
-                      <View className="flex-1">
+                      <View className="flex-1 min-w-0">
                         <Text
-                          numberOfLines={1}
-                          style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+                          numberOfLines={2}
+                          style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
                         >
-                          {guide.userId?.fullName || 'Local Guide'}
+                          {guide.userId?.fullName || t('touristDiscovery_localGuide')}
                         </Text>
                         <View className="mt-0.5 flex-row items-center gap-1.5">
                           <Star
@@ -287,19 +294,22 @@ export default function LocationDetailScreen() {
                               { color: palette.mutedForeground },
                             ]}
                           >
-                            {guide.ratingAvg?.toFixed(1) || '5.0'} · ${guide.hourlyRate}/hr
+                            {guide.ratingAvg?.toFixed(1) || '5.0'} · {formatVND(guide.hourlyRate)}{t('common_perHour')}
                           </Text>
                         </View>
                       </View>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        fullWidth={false}
-                        onPress={() => router.push(`/(tourist)/booking/create?guideId=${guide._id}`)}
-                      >
-                        Book Tour
-                      </Button>
                     </PressableScale>
+                      <View className="shrink-0">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          fullWidth={false}
+                          onPress={() => router.push(`/(tourist)/booking/create?guideId=${guide._id}`)}
+                        >
+                          {t('book')}
+                        </Button>
+                      </View>
+                    </View>
                     {idx < guides.length - 1 ? <Divider inset /> : null}
                   </View>
                 ))}

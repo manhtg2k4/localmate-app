@@ -57,7 +57,9 @@ export const AppBottomSheet = forwardRef<BottomSheetModal, AppBottomSheetProps>(
           <Text style={[typography.title2, { color: palette.foreground }]}>{title}</Text>
         ) : null}
         {subtitle ? (
-          <Text className="mt-1 text-caption text-muted-foreground">{subtitle}</Text>
+          <Text className="mt-1" style={[typography.caption, { color: palette.mutedForeground }]}>
+            {subtitle}
+          </Text>
         ) : null}
       </View>
     ) : null;

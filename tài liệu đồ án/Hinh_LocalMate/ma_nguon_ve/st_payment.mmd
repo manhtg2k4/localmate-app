@@ -1,10 +1,10 @@
 stateDiagram-v2
   direction LR
   [*] --> PENDING: Tạo PaymentIntent
-  PENDING --> HELD: Thanh toán thành công<br/>(tiền giữ escrow)
-  HELD --> RELEASED: Giải ngân cho HDV
-  HELD --> REFUNDED: Hoàn 100%
-  HELD --> PARTIALLY_REFUNDED: Hoàn 50%
+  PENDING --> HELD: Stripe xác nhận đã thanh toán<br/>(tiền giữ escrow)
+  HELD --> RELEASED: 48 giờ sau khi tour<br/>hoàn thành (cron)
+  HELD --> REFUNDED: HDV từ chối, quá hạn<br/>hoặc hủy trước 24 giờ
+  HELD --> PARTIALLY_REFUNDED: Hủy trước 12–24 giờ<br/>(hoàn 50%)
   RELEASED --> [*]
   REFUNDED --> [*]
   PARTIALLY_REFUNDED --> [*]

@@ -78,7 +78,7 @@ export function Input({
       <View
         className={cn(
           'flex-row items-center gap-2.5 px-3.5',
-          multiline ? 'min-h-[104px] items-start py-3.5' : 'h-[52px]',
+          multiline ? 'min-h-[104px] items-start py-3.5' : 'min-h-[52px] py-1.5',
           !editable && 'opacity-60',
         )}
         style={[
@@ -148,16 +148,18 @@ export function Input({
 
       {hasError ? (
         <View
-          className="mt-1.5 flex-row items-center gap-1.5 rounded-sm px-2 py-1"
+          className="mt-1.5 flex-row items-center gap-1.5 rounded-sm px-2.5 py-1.5"
           style={{ backgroundColor: withAlpha(palette.danger, isDark ? 0.14 : 0.08) }}
         >
           <AlertCircle size={13} color={palette.danger} strokeWidth={2} />
-          <Text className="flex-1 text-caption font-medium" style={{ color: palette.danger }}>
+          <Text className="flex-1" style={[typography.caption, { color: palette.danger }]}>
             {error}
           </Text>
         </View>
       ) : hint ? (
-        <Text className="mt-1 text-caption text-subtle">{hint}</Text>
+        <Text className="mt-1" style={[typography.caption, { color: palette.subtle }]}>
+          {hint}
+        </Text>
       ) : null}
     </View>
   );

@@ -1,4 +1,6 @@
 import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { translateApiMessage } from '../constants/i18n/apiMessages';
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { BASE_URL } from '../constants/api';
@@ -30,6 +32,17 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
+
+    // Show backend error messages in the app language (default Vietnamese).
+    const body = error.response?.data;
+    if (body && typeof body.message === 'string') {
+      try {
+        const language = (await AsyncStorage.getItem('@localmate_app_language')) || 'vi';
+        body.message = translateApiMessage(body.message, language);
+      } catch {
+        /* keep the original message */
+      }
+    }
 
     if (error.response?.status === 401 && !original._retry) {
       if (isRefreshing) {

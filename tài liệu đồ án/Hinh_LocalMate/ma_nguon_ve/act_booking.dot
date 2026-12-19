@@ -1,12 +1,16 @@
-digraph A { rankdir=TB; nodesep=0.4; ranksep=0.32; fontname="DejaVu Sans";
+digraph A { rankdir=TB; nodesep=0.35; ranksep=0.28; fontname="DejaVu Sans";
 node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#F4F6FA", color="#5B6B8C", margin="0.15,0.08"]; edge [fontname="DejaVu Sans", fontsize=10, color="#555555"];
 s [shape=circle, label="", width=0.25, style=filled, fillcolor="#222222"]; z [shape=doublecircle, label="", width=0.22, style=filled, fillcolor="#222222"];
 a [label="Du khách chọn HDV, địa điểm, ngày, giờ, loại tour"];
-b [label="Tính giá:\nHOURLY (tối thiểu 2 giờ) = hourlyRate x số giờ\nDAILY = dailyRate (8 giờ)\nphí nền tảng 15%, tổng tiền = giá + phí"];
 c [shape=diamond, style=filled, label="HDV tồn tại\nvà đã duyệt?", fillcolor="#FFF4DC"];
-e [label="Trả lỗi (404 / 400)"];
+p [shape=diamond, style=filled, label="Ngày tour hợp lệ\nvà không ở quá khứ?", fillcolor="#FFF4DC"];
+b [label="Tính giá (VND):\nHOURLY (tối thiểu 2 giờ) = hourlyRate x số giờ\nDAILY = dailyRate (8 giờ)\ntổng tiền = giá niêm yết; phí nền tảng 25% nằm trong giá"];
+k [shape=diamond, style=filled, label="Trùng giờ với tour\nCONFIRMED/ACTIVE của HDV?", fillcolor="#FFF4DC"];
+e [label="Trả lỗi 404 / 400"];
+e2 [label="Trả lỗi 409:\nHDV đã kín lịch giờ này"];
 d [label="Tạo Booking: status = PENDING\nexpiresAt = hiện tại + 30 phút"];
-f [label="Gửi thông báo FCM và sự kiện\nbooking:new cho HDV"];
+f [label="Gửi thông báo và sự kiện\nbooking:new cho HDV"];
 g [label="Chuyển sang màn hình thanh toán"];
-s -> a -> b -> c; c -> e [label=" Không"]; c -> d [label=" Có"]; d -> f -> g -> z; e -> z;
+s -> a -> c; c -> e [label=" Không"]; c -> p [label=" Có"]; p -> e [label=" Không"]; p -> b [label=" Có"]; b -> k;
+k -> e2 [label=" Có"]; k -> d [label=" Không"]; d -> f -> g -> z; e -> z; e2 -> z;
 }

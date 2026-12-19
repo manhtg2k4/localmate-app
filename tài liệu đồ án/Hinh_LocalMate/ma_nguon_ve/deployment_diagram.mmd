@@ -31,8 +31,7 @@ flowchart TB
         StripeGateway["«payment gateway»<br/><b>Stripe API</b><br/>PaymentIntents & Webhooks"]
         FCM["«push notification»<br/><b>Firebase FCM</b><br/>Google Cloud Messaging"]
         CloudinaryCDN["«media storage»<br/><b>Cloudinary CDN</b><br/>Image Uploads & Optimizations"]
-        ClaudeAI["«LLM AI service»<br/><b>Anthropic Claude 3 Haiku</b><br/>Itinerary & Guide Recommendations"]
-        N8nEngine["«workflow automation»<br/><b>n8n Webhook Engine</b><br/>Support Chatbot Workflow"]
+        N8nEngine["«workflow automation»<br/><b>n8n Webhook Engine</b><br/>Gợi ý địa điểm & chatbot"]
         SMTPServer["«mail transfer»<br/><b>SMTP Server (Nodemailer)</b><br/>Transactional Emails"]
     end
 
@@ -48,7 +47,6 @@ flowchart TB
     API -- "REST API (Secret Key)" --> StripeGateway
     API -- "HTTP v1 Push API" --> FCM
     API -- "Multipart Upload" --> CloudinaryCDN
-    API -- "REST API (Bearer Token)" --> ClaudeAI
     API -- "HTTP Webhook (POST)" --> N8nEngine
     API -- "SMTP Protocol" --> SMTPServer
 

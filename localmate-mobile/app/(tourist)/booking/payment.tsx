@@ -3,6 +3,8 @@ import { Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useStripe } from '@stripe/stripe-react-native';
 import { ShieldCheck } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
+import { formatVND } from '../../../lib/currency';
 import { paymentService } from '../../../services/payment.service';
 import { bookingService } from '../../../services/booking.service';
 import { typography, useAppTheme, withAlpha } from '../../../lib/theme';
@@ -19,8 +21,10 @@ import {
   SkeletonCard,
   SkeletonListItem,
 } from '../../../components/ui';
+import { goBack } from '../../../lib/navigation';
 
 export default function PaymentScreen() {
+  const { t, language } = useLanguage();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const { palette, isDark } = useAppTheme();
@@ -67,17 +71,20 @@ export default function PaymentScreen() {
     try {
       await paymentService.confirmPayment(bookingId, clientSecret);
       Alert.alert(
-        'Payment Successful',
-        'Your booking is confirmed! Payment is safely held in escrow until tour completion.',
+        t('touristBooking_paymentSuccessTitle'),
+        t('touristBooking_paymentSuccessMsg'),
         [
           {
-            text: 'View Tour Details',
+            text: t('touristBooking_viewTourDetails'),
             onPress: () => router.replace('/(tourist)/history' as any),
           },
         ],
       );
     } catch (e: any) {
-      Alert.alert('Payment Error', e.message || 'Confirmation failed');
+      Alert.alert(
+        t('touristBooking_paymentError'),
+        e.message || t('touristBooking_errConfirmFailed'),
+      );
     } finally {
       setPaying(false);
     }
@@ -91,11 +98,11 @@ export default function PaymentScreen() {
         if (error) {
           if (error.code !== 'Canceled') {
             Alert.alert(
-              'Stripe Notice',
-              `${error.message}. Would you like to proceed with Demo Escrow Payment?`,
+              t('touristBooking_stripeNotice'),
+              t('touristBooking_stripeNoticeMsg', { message: error.message }),
               [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Demo Pay', onPress: processDirectConfirmation },
+                { text: t('touristBooking_cancel'), style: 'cancel' },
+                { text: t('touristBooking_demoPay'), onPress: processDirectConfirmation },
               ],
             );
           }
@@ -106,7 +113,7 @@ export default function PaymentScreen() {
 
       await processDirectConfirmation();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Payment could not be processed');
+      Alert.alert(t('common_error'), err.message || t('touristBooking_errPaymentFailed'));
       setPaying(false);
     }
   };
@@ -115,7 +122,7 @@ export default function PaymentScreen() {
     <Screen
       scroll
       edges={['top', 'bottom', 'left', 'right']}
-      header={<GlassHeader onBack={() => router.back()} title="Checkout & Escrow" />}
+      header={<GlassHeader onBack={() => goBack('/(tourist)')} title={t('touristBooking_checkoutTitle')} />}
       footer={
         !loading && booking ? (
           <View
@@ -134,7 +141,7 @@ export default function PaymentScreen() {
               disabled={paying}
               onPress={handlePay}
             >
-              {`Pay $${booking.totalAmount?.toFixed(2)} & Confirm Tour`}
+              {t('touristBooking_payConfirm', { amount: formatVND(booking.totalAmount) })}
             </Button>
           </View>
         ) : undefined
@@ -149,9 +156,9 @@ export default function PaymentScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not initialize checkout"
-            description="Please verify your booking and try again."
-            actionLabel="Retry"
+            title={t('touristBooking_checkoutErrorTitle')}
+            description={t('touristBooking_checkoutErrorDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadBookingAndSetup();
@@ -164,10 +171,10 @@ export default function PaymentScreen() {
             <Card variant="raised" padding="lg" className="gap-3">
               <View className="flex-row items-center justify-between">
                 <Text style={[typography.headline, { color: palette.foreground }]}>
-                  Booking Summary
+                  {t('touristBooking_bookingSummary')}
                 </Text>
                 <Badge
-                  label={`#${booking?._id?.slice(-6).toUpperCase() || 'BOOKING'}`}
+                  label={`#${booking?._id?.slice(-6).toUpperCase() || t('touristBooking_bookingFallback')}`}
                   tone="primary"
                   size="sm"
                 />
@@ -177,24 +184,44 @@ export default function PaymentScreen() {
 
               <View className="gap-2.5">
                 {[
-                  { label: 'Guide', value: booking?.guideId?.userId?.fullName || 'Local Guide' },
-                  { label: 'Destination', value: booking?.locationId?.name || 'Custom Tour' },
                   {
-                    label: 'Date',
+                    label: t('touristBooking_guide'),
+                    value: booking?.guideId?.userId?.fullName || t('touristBooking_localGuide'),
+                  },
+                  {
+                    label: t('touristBooking_destination'),
+                    value: booking?.locationId?.name || t('touristBooking_customTour'),
+                  },
+                  {
+                    label: t('touristBooking_date'),
                     value: booking?.bookingDate
-                      ? new Date(booking.bookingDate).toLocaleDateString()
+                      ? new Date(booking.bookingDate).toLocaleDateString(
+                          language === 'vi' ? 'vi-VN' : 'en-US',
+                        )
                       : '',
                   },
                   {
-                    label: 'Time Window',
+                    label: t('touristBooking_timeWindow'),
                     value: `${booking?.startTime || ''} - ${booking?.endTime || ''}`,
                   },
                 ].map((row) => (
-                  <View key={row.label} className="flex-row items-center justify-between gap-4">
-                    <Text className="text-callout text-muted-foreground">{row.label}</Text>
+                  <View key={row.label} className="flex-row items-start justify-between gap-4">
                     <Text
-                      className="text-callout font-semibold text-foreground"
-                      style={typography.numeric}
+                      className="shrink-0"
+                      style={[typography.callout, { color: palette.mutedForeground }]}
+                    >
+                      {row.label}
+                    </Text>
+                    <Text
+                      className="flex-1 text-right"
+                      style={[
+                        typography.callout,
+                        typography.numeric,
+                        {
+                          fontFamily: typography.headline.fontFamily,
+                          color: palette.foreground,
+                        },
+                      ]}
                     >
                       {row.value}
                     </Text>
@@ -205,8 +232,10 @@ export default function PaymentScreen() {
               <Divider />
 
               <View className="gap-2">
-                <View className="flex-row justify-between">
-                  <Text className="text-callout text-muted-foreground">Guide Fee</Text>
+                <View className="flex-row justify-between gap-4">
+                  <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+                    {t('touristBooking_tourPrice')}
+                  </Text>
                   <Text
                     style={[
                       typography.callout,
@@ -214,12 +243,16 @@ export default function PaymentScreen() {
                       { color: palette.foreground },
                     ]}
                   >
-                    ${booking?.basePrice?.toFixed(2)}
+                    {formatVND(booking?.basePrice)}
                   </Text>
                 </View>
-                <View className="flex-row justify-between">
-                  <Text className="text-callout text-muted-foreground">
-                    Platform Service Fee (15%)
+                <View className="flex-row justify-between gap-4">
+                  <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+                    {t('touristBooking_platformFeeIncluded', {
+                      percent: booking?.basePrice
+                        ? Math.round((booking.platformFee / booking.basePrice) * 100)
+                        : 25,
+                    })}
                   </Text>
                   <Text
                     style={[
@@ -228,12 +261,12 @@ export default function PaymentScreen() {
                       { color: palette.foreground },
                     ]}
                   >
-                    ${booking?.platformFee?.toFixed(2)}
+                    {formatVND(booking?.platformFee)}
                   </Text>
                 </View>
                 <View className="mt-1 flex-row items-center justify-between pt-2">
                   <Text style={[typography.headline, { color: palette.foreground }]}>
-                    Total Escrow Payment
+                    {t('touristBooking_totalEscrow')}
                   </Text>
                   <Text
                     style={[
@@ -242,7 +275,7 @@ export default function PaymentScreen() {
                       { color: palette.primaryRole },
                     ]}
                   >
-                    ${booking?.totalAmount?.toFixed(2)}
+                    {formatVND(booking?.totalAmount)}
                   </Text>
                 </View>
               </View>
@@ -262,12 +295,13 @@ export default function PaymentScreen() {
                 <IconTile icon={ShieldCheck} tone="success" size="md" />
                 <View className="flex-1">
                   <Text style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}>
-                    Buyer Protection & Escrow Guarantee
+                    {t('touristBooking_buyerProtectionTitle')}
                   </Text>
-                  <Text className="mt-1 text-caption leading-5 text-muted-foreground">
-                    Your funds are held securely in LocalMate Escrow and will only be released to
-                    your Guide 48 hours after the tour is completed. Free cancellation is supported
-                    up to 24h in advance.
+                  <Text
+                    className="mt-1"
+                    style={[typography.caption, { lineHeight: 20, color: palette.mutedForeground }]}
+                  >
+                    {t('touristBooking_buyerProtectionDesc')}
                   </Text>
                 </View>
               </View>

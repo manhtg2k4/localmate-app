@@ -73,6 +73,36 @@ body {
   box-shadow: var(--shadow-lg);
 }
 
+/* Responsive 5-card KPI grid on Dashboard */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 1279px) {
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .kpi-grid {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+}
+
+.header-user-info {
+  display: block;
+}
+
+@media (max-width: 575px) {
+  .header-user-info {
+    display: none;
+  }
+}
+
 /* Custom Ant Design Theme Overrides */
 .ant-layout {
   font-family: var(--font-primary) !important;

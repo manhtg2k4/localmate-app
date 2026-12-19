@@ -23,7 +23,7 @@ exports.updateMe = async (req, res, next) => {
 exports.uploadAvatar = async (req, res, next) => {
   try {
     if (!req.file) return ApiResponse.error(res, 'No file uploaded', 400);
-    const url = await uploadImage(req.file.path, 'localmate/avatars');
+    const url = await uploadImage(req.file.path, 'localmate/avatars', `${req.protocol}://${req.get('host')}`);
     const user = await User.findByIdAndUpdate(
       req.user._id,
       { avatarUrl: url },

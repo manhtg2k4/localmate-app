@@ -28,7 +28,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  // RATE_LIMIT_MAX lets the automated tests (thousands of calls) raise the limit; production stays at 100 per 15 minutes.
+  max: Number(process.env.RATE_LIMIT_MAX) || (process.env.NODE_ENV === 'production' ? 100 : 2000),
   message: { success: false, message: 'Too many requests' }
 });
 app.use('/api/', limiter);
@@ -56,6 +57,11 @@ const swaggerSpec = swaggerJsdoc({
   },
   apis: ['./src/routes/*.js']
 });
+// Images stored locally when Cloudinary is not configured (see config/cloudinary.js)
+app.use('/uploads', (req, res, next) => {
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin'); // shown by the mobile web build and Web Admin
+  next();
+}, express.static(require('./config/cloudinary').UPLOAD_DIR, { maxAge: '7d' }));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Routes

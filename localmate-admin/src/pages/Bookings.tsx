@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Table, Tag, Select, Space, Modal, Descriptions,
-  Typography, message, Button, Card, Row, Col, Avatar
+  Typography, Button, Card, Row, Col, Avatar, App
 } from 'antd';
 import {
   EyeOutlined, CalendarOutlined, ClockCircleOutlined,
-  DollarOutlined, UserOutlined, TeamOutlined, EnvironmentOutlined,
+  UserOutlined, TeamOutlined, EnvironmentOutlined,
   SyncOutlined
 } from '@ant-design/icons';
 import api from '../services/api';
+import { formatVND } from '../utils/currency';
 
 const { Title, Text } = Typography;
 
@@ -21,6 +22,15 @@ const STATUS_COLORS: Record<string, string> = {
   ACTIVE: 'purple'
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Chờ duyệt',
+  CONFIRMED: 'Đã xác nhận',
+  ACTIVE: 'Đang diễn ra',
+  COMPLETED: 'Hoàn thành',
+  CANCELLED: 'Đã hủy',
+  REJECTED: 'Bị từ chối'
+};
+
 export default function Bookings() {
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,21 +38,24 @@ export default function Bookings() {
   const [selected, setSelected] = useState<any>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const { message } = App.useApp();
 
-  useEffect(() => { loadBookings(); }, [status, page]);
-
-  const loadBookings = async () => {
+  const loadBookings = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/admin/bookings', { params: { status, page, limit: 10 } });
       setBookings(res.data.data || []);
       setTotal(res.data.pagination?.total || 0);
-    } catch (err) {
-      message.error('Failed to load bookings');
+    } catch {
+      message.error('Không thể tải danh sách đặt tour');
     } finally {
       setLoading(false);
     }
-  };
+  }, [status, page, message]);
+
+  useEffect(() => {
+    loadBookings();
+  }, [loadBookings]);
 
   const columns = [
     {
@@ -62,7 +75,7 @@ export default function Bookings() {
             {r.touristId?.fullName?.[0] || 'T'}
           </Avatar>
           <div>
-            <Text strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>{r.touristId?.fullName || 'N/A'}</Text>
+            <Text strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>{r.touristId?.fullName || 'Chưa có'}</Text>
             <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{r.touristId?.email}</Text>
           </div>
         </Space>
@@ -115,10 +128,10 @@ export default function Bookings() {
       render: (a: number, r: any) => (
         <div style={{ whiteSpace: 'nowrap' }}>
           <Text strong style={{ color: '#0F172A', fontSize: 14 }}>
-            ${a?.toFixed(2)}
+            {formatVND(a)}
           </Text>
           <Text type="secondary" style={{ display: 'block', fontSize: 11 }}>
-            (Phí sàn: ${r.platformFee?.toFixed(2) || '0.00'})
+            (Phí sàn: {formatVND(r.platformFee)})
           </Text>
         </div>
       )
@@ -128,16 +141,9 @@ export default function Bookings() {
       dataIndex: 'status',
       key: 'status',
       width: 140,
-      render: (s: string) => {
-        const labels: Record<string, string> = {
-          PENDING: 'Chờ duyệt',
-          CONFIRMED: 'Đã xác nhận',
-          COMPLETED: 'Hoàn thành',
-          CANCELLED: 'Đã hủy',
-          REJECTED: 'Bị từ chối'
-        };
-        return <Tag color={STATUS_COLORS[s] || 'default'} style={{ whiteSpace: 'nowrap' }}>{labels[s] || s}</Tag>;
-      }
+      render: (s: string) => (
+        <Tag color={STATUS_COLORS[s] || 'default'} style={{ whiteSpace: 'nowrap' }}>{STATUS_LABELS[s] || s}</Tag>
+      )
     },
     {
       title: 'Thao tác',
@@ -171,13 +177,14 @@ export default function Bookings() {
           <Col xs={24} md={10} style={{ textAlign: 'right' }}>
             <Space wrap>
               <Select
-                value={status || 'Tất cả trạng thái'}
-                onChange={v => { setStatus(v === 'Tất cả trạng thái' ? '' : v); setPage(1); }}
+                value={status || 'ALL'}
+                onChange={v => { setStatus(v === 'ALL' ? '' : v); setPage(1); }}
                 style={{ width: 170 }}
                 options={[
-                  { value: 'Tất cả trạng thái', label: 'Tất cả trạng thái' },
+                  { value: 'ALL', label: 'Tất cả trạng thái' },
                   { value: 'PENDING', label: 'Chờ duyệt' },
                   { value: 'CONFIRMED', label: 'Đã xác nhận' },
+                  { value: 'ACTIVE', label: 'Đang diễn ra' },
                   { value: 'COMPLETED', label: 'Hoàn thành' },
                   { value: 'CANCELLED', label: 'Đã hủy' },
                   { value: 'REJECTED', label: 'Bị từ chối' }
@@ -222,7 +229,7 @@ export default function Bookings() {
               <Descriptions.Item label="Hướng dẫn viên" span={2}>
                 <Space>
                   <TeamOutlined />
-                  <span>{selected.guideId?.userId?.fullName || 'Chưa phân công'} ({selected.guideId?.userId?.email || 'N/A'})</span>
+                  <span>{selected.guideId?.userId?.fullName || 'Chưa phân công'} ({selected.guideId?.userId?.email || 'Chưa có'})</span>
                 </Space>
               </Descriptions.Item>
               <Descriptions.Item label="Điểm tham quan" span={2}>
@@ -238,10 +245,10 @@ export default function Bookings() {
                 <ClockCircleOutlined /> {selected.startTime || '09:00'} - {selected.endTime || '17:00'}
               </Descriptions.Item>
               <Descriptions.Item label="Tổng tiền">
-                <strong style={{ color: '#10b981', fontSize: 16 }}>${selected.totalAmount?.toFixed(2)}</strong>
+                <strong style={{ color: '#10b981', fontSize: 16 }}>{formatVND(selected.totalAmount)}</strong>
               </Descriptions.Item>
               <Descriptions.Item label="Trạng thái">
-                <Tag color={STATUS_COLORS[selected.status]}>{selected.status}</Tag>
+                <Tag color={STATUS_COLORS[selected.status]}>{STATUS_LABELS[selected.status] || selected.status}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Yêu cầu đặc biệt" span={2}>
                 {selected.specialRequests || selected.notes || 'Không có yêu cầu đặc biệt từ khách.'}

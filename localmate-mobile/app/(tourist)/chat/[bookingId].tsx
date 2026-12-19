@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Send } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { useSocket } from '../../../contexts/SocketContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { chatService } from '../../../services/chat.service';
@@ -15,20 +16,28 @@ import {
   Screen,
   SkeletonListItem,
 } from '../../../components/ui';
+import { goBack } from '../../../lib/navigation';
 
 export default function ChatScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
+  const { t, language } = useLanguage();
   const { palette } = useAppTheme();
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState<any>(null);
   const [isTyping, setIsTyping] = useState(false);
-  const { socket, isConnected, joinBookingRoom, leaveBookingRoom, sendMessage, sendTyping } =
-    useSocket();
+  const { socket, isConnected, joinBookingRoom, leaveBookingRoom, sendTyping } = useSocket();
+  const [sending, setSending] = useState(false);
   const { user } = useAuth();
   const flatListRef = useRef<FlatList>(null);
   const typingTimer = useRef<any>(null);
+
+  // The sender gets the message from the REST reply AND from the socket broadcast: show it once.
+  const appendMessage = useCallback((msg: any) => {
+    setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
+    setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!bookingId) return;
@@ -51,10 +60,7 @@ export default function ChatScreen() {
     if (!bookingId) return;
     Promise.resolve().then(() => void loadData());
     joinBookingRoom(bookingId);
-    socket?.on('message:new', (msg: any) => {
-      setMessages((prev) => [...prev, msg]);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-    });
+    socket?.on('message:new', (msg: any) => appendMessage(msg));
     socket?.on('typing:start', () => setIsTyping(true));
     socket?.on('typing:stop', () => setIsTyping(false));
     return () => {
@@ -63,15 +69,24 @@ export default function ChatScreen() {
       socket?.off('typing:start');
       socket?.off('typing:stop');
     };
-  }, [bookingId, joinBookingRoom, leaveBookingRoom, loadData, socket]);
+  }, [bookingId, joinBookingRoom, leaveBookingRoom, loadData, socket, appendMessage]);
 
-  const handleSend = () => {
-    if (!text.trim() || !booking) return;
+  const handleSend = async () => {
+    const body = text.trim();
+    if (!body || !booking || sending) return;
     const receiverId =
       user?._id === booking.touristId?._id ? booking.guideId?.userId?._id : booking.touristId?._id;
-    sendMessage(bookingId, { text, receiverId });
-    setText('');
-    sendTyping(bookingId, false);
+    setSending(true);
+    try {
+      const saved = await chatService.sendMessage(bookingId, { text: body, receiverId });
+      appendMessage(saved);
+      setText('');
+      sendTyping(bookingId, false);
+    } catch (err: any) {
+      Alert.alert(t('common_error'), err.response?.data?.message || t('touristBooking_sendFailed'));
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleTyping = (value: string) => {
@@ -83,10 +98,10 @@ export default function ChatScreen() {
 
   const peerName =
     user?._id === booking?.touristId?._id
-      ? booking?.guideId?.userId?.fullName || 'Guide'
-      : booking?.touristId?.fullName || 'Tourist';
+      ? booking?.guideId?.userId?.fullName || t('touristBooking_guide')
+      : booking?.touristId?.fullName || t('touristBooking_tourist');
 
-  const canSend = Boolean(text.trim() && booking);
+  const canSend = Boolean(text.trim() && booking && !sending);
 
   return (
     <Screen
@@ -94,12 +109,12 @@ export default function ChatScreen() {
       edges={['top', 'bottom', 'left', 'right']}
       header={
         <GlassHeader
-          onBack={() => router.back()}
-          title="Chat"
+          onBack={() => goBack('/(tourist)')}
+          title={t('touristBooking_chatTitle')}
           subtitle={peerName}
           rightSlot={
             <Badge
-              label={isConnected ? 'Live' : 'Connecting'}
+              label={isConnected ? t('touristBooking_live') : t('touristBooking_connecting')}
               tone={isConnected ? 'success' : 'neutral'}
               dot
               size="sm"
@@ -117,7 +132,7 @@ export default function ChatScreen() {
           }}
         >
           <View
-            className="flex-1 flex-row items-center rounded-control px-3.5 h-12"
+            className="flex-1 flex-row items-center rounded-control px-3.5 min-h-[48px] py-1.5"
             style={{
               backgroundColor: palette.surfaceRaised,
               borderWidth: 1,
@@ -127,7 +142,7 @@ export default function ChatScreen() {
             <TextInput
               value={text}
               onChangeText={handleTyping}
-              placeholder="Type a message..."
+              placeholder={t('touristBooking_typeMessage')}
               placeholderTextColor={palette.subtle}
               onSubmitEditing={handleSend}
               returnKeyType="send"
@@ -139,7 +154,7 @@ export default function ChatScreen() {
             onPress={handleSend}
             disabled={!canSend}
             haptic="medium"
-            accessibilityLabel="Send message"
+            accessibilityLabel={t('touristBooking_sendMessage')}
             className="h-12 w-12 items-center justify-center rounded-full"
             style={{
               backgroundColor: canSend ? palette.primaryRole : palette.neutral[300],
@@ -170,19 +185,19 @@ export default function ChatScreen() {
           onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             <EmptyState
-              title="Start the conversation"
-              description="Say hello and coordinate your tour meeting point."
+              title={t('touristBooking_startConversation')}
+              description={t('touristBooking_startConversationDesc')}
             />
           }
           ListFooterComponent={
             isTyping ? (
               <View className="flex-row items-center gap-2 py-2">
                 <ActivityIndicator size="small" color={palette.primaryRole} />
-                <Text className="text-caption text-muted-foreground">
-                  {peerName} is typing...
+                <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+                  {t('touristBooking_isTyping', { name: peerName })}
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const isMe = item.senderId?._id === user?._id || item.senderId === user?._id;
@@ -229,7 +244,7 @@ export default function ChatScreen() {
                       },
                     ]}
                   >
-                    {new Date(item.createdAt).toLocaleTimeString([], {
+                    {new Date(item.createdAt).toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', {
                       hour: '2-digit',
                       minute: '2-digit',
                     })}

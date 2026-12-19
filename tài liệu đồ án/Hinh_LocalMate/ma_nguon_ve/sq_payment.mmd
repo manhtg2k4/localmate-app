@@ -7,15 +7,18 @@ sequenceDiagram
   participant G as Hướng dẫn viên
   T->>M: Chọn "Thanh toán" cho đơn PENDING
   M->>API: POST /payments/checkout {bookingId}
-  API->>S: Tạo PaymentIntent (totalAmount x 100, usd)
+  API->>S: Tạo PaymentIntent (totalAmount, vnd)
   S-->>API: clientSecret, paymentIntentId
   API->>DB: Tạo Payment (status = PENDING)
   API-->>M: clientSecret
   M->>S: Payment Sheet xác nhận thẻ
   S-->>M: Kết quả thanh toán
-  M->>API: POST /payments/confirm {bookingId, paymentIntentId}
-  API->>DB: Payment = HELD (paidAt), Booking = CONFIRMED
+  M->>API: POST /payments/confirm {bookingId}
+  API->>S: Truy vấn trạng thái PaymentIntent
+  S-->>API: status = succeeded
+  API->>DB: Payment = HELD (paidAt), đơn vẫn PENDING
   S-)API: Webhook payment_intent.succeeded (đối soát)
   API-->>M: 200 Payment confirmed
-  API-)G: Thông báo đơn mới (FCM + Socket)
-  Note over API,DB: Sau khi tour COMPLETED, tiền ở trạng thái HELD<br/>được giải ngân cho ví HDV (RELEASED)
+  G->>API: Chấp nhận đơn (PUT /bookings/:id/confirm)
+  API->>DB: Booking = CONFIRMED
+  Note over API,DB: Tour COMPLETED: phần của HDV vào số dư chờ.<br/>48 giờ sau, cron giải ngân (RELEASED) sang số dư khả dụng

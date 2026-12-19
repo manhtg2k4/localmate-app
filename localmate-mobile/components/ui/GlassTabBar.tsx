@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { type ComponentProps } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { Tabs } from 'expo-router';
 import { radius, typography, useAppTheme, withAlpha } from '../../lib/theme';
 import { PressableScale } from './PressableScale';
 
-export interface GlassTabBarProps extends BottomTabBarProps {
+type RouterTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+export interface GlassTabBarProps extends RouterTabBarProps {
   activeTintColor?: string;
 }
 
@@ -15,7 +17,8 @@ export interface GlassTabBarProps extends BottomTabBarProps {
 export function GlassTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
   insets,
   activeTintColor,
 }: GlassTabBarProps) {
@@ -25,9 +28,15 @@ export function GlassTabBar({
 
   const visibleRoutes = state.routes.filter((route) => {
     const { options } = descriptors[route.key];
+    const hiddenOption = (options as { hidden?: boolean }).hidden;
+    if (hiddenOption === true) return false;
     const itemStyle = StyleSheet.flatten(options.tabBarItemStyle);
     return itemStyle?.display !== 'none';
   });
+
+  // A screen can hide the whole bar with `tabBarStyle: { display: 'none' }`.
+  const focused = descriptors[state.routes[state.index].key]?.options;
+  if (StyleSheet.flatten(focused?.tabBarStyle)?.display === 'none') return null;
 
   const bottomOffset = Math.max(insets.bottom, 12);
 
@@ -46,18 +55,18 @@ export function GlassTabBar({
         const color = isFocused ? activeColor : palette.mutedForeground;
 
         const onPress = () => {
-          const event = navigation.emit({
+          const event = emitter.emit({
             type: 'tabPress',
             target: route.key,
             canPreventDefault: true,
           });
           if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name, route.params);
+            navigateToTab(route.key);
           }
         };
 
         const onLongPress = () => {
-          navigation.emit({
+          emitter.emit({
             type: 'tabLongPress',
             target: route.key,
           });
@@ -73,7 +82,7 @@ export function GlassTabBar({
             accessibilityRole="tab"
             accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
             accessibilityState={{ selected: isFocused }}
-            className="flex-1 items-center justify-center rounded-lg py-1.5"
+            className="flex-1 items-center justify-center rounded-md px-1 py-2"
             style={
               isFocused
                 ? { backgroundColor: withAlpha(activeColor, isDark ? 0.16 : 0.11) }
@@ -88,8 +97,9 @@ export function GlassTabBar({
               style={[
                 typography.overline,
                 {
-                  fontSize: 10.5,
-                  letterSpacing: 0.1,
+                  fontSize: 11,
+                  lineHeight: 15,
+                  letterSpacing: 0,
                   textTransform: 'none',
                   color,
                   marginTop: 3,
@@ -124,9 +134,9 @@ export function GlassTabBar({
         bottom: bottomOffset,
       }}
     >
-      <View style={shadowPair.far}>
-        <View style={shadowPair.near}>
-          {Platform.OS === 'ios' ? (
+      {Platform.OS === 'ios' ? (
+        <View style={shadowPair.far}>
+          <View style={shadowPair.near}>
             <BlurView
               intensity={55}
               tint={isDark ? 'dark' : 'light'}
@@ -134,13 +144,13 @@ export function GlassTabBar({
             >
               {tabItems}
             </BlurView>
-          ) : (
-            <View style={[containerStyle, { backgroundColor: palette.glassSolid }]}>
-              {tabItems}
-            </View>
-          )}
+          </View>
         </View>
-      </View>
+      ) : (
+        <View style={[containerStyle, shadowPair.far, { backgroundColor: palette.glassSolid }]}>
+          {tabItems}
+        </View>
+      )}
     </View>
   );
 }

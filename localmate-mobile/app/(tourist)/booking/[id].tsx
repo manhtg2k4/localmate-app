@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { Mail, MessageSquare, Star, User as UserIcon } from 'lucide-react-native';
+import { CreditCard, Mail, MessageSquare, Star, User as UserIcon } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
+import { formatVND } from '../../../lib/currency';
 import { bookingService } from '../../../services/booking.service';
 import { typography, useAppTheme } from '../../../lib/theme';
 import {
@@ -21,6 +23,8 @@ import {
   SkeletonListItem,
   type BadgeTone,
 } from '../../../components/ui';
+import { useBookingUpdates } from '../../../contexts/SocketContext';
+import { goBack } from '../../../lib/navigation';
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   PENDING: 'warning',
@@ -31,6 +35,7 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 
 export default function TouristBookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { t, language } = useLanguage();
   const { palette } = useAppTheme();
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -62,6 +67,9 @@ export default function TouristBookingDetailScreen() {
     }
   }, [id, loadBooking]);
 
+  // Live: refresh when the other party confirms / rejects / cancels / completes (or a new request arrives).
+  useBookingUpdates(() => void loadBooking());
+
   const handleOpenCancel = () => {
     setCancelReason('');
     setCancelError('');
@@ -70,18 +78,21 @@ export default function TouristBookingDetailScreen() {
 
   const handleConfirmCancel = async () => {
     if (!cancelReason.trim()) {
-      setCancelError('Please provide a reason for cancellation.');
+      setCancelError(t('touristBooking_errReasonRequired'));
       return;
     }
     setActing(true);
     try {
       await bookingService.cancel(id!, cancelReason.trim());
       cancelSheetRef.current?.dismiss();
-      Alert.alert('Cancelled', 'Booking has been cancelled.', [
-        { text: 'OK', onPress: () => router.back() },
+      Alert.alert(t('status_CANCELLED'), t('touristBooking_cancelledMsg'), [
+        { text: t('common_ok'), onPress: () => goBack('/(tourist)/history') },
       ]);
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to cancel');
+      Alert.alert(
+        t('common_error'),
+        err.response?.data?.message || t('touristBooking_errCancelFailed'),
+      );
     } finally {
       setActing(false);
     }
@@ -89,9 +100,59 @@ export default function TouristBookingDetailScreen() {
 
   const guide = booking?.guideId?.userId;
   const tone = STATUS_TONE[booking?.status] || 'neutral';
+  const statusLabel = (status: string) => {
+    const label = t(`status_${status}`);
+    return label === `status_${status}` ? status : label;
+  };
+  const paymentLabel = booking?.paymentStatus
+    ? booking.paymentStatus === 'PAID'
+      ? t('touristBooking_paid')
+      : statusLabel(booking.paymentStatus)
+    : t('touristBooking_paid');
+  const dateLocale = language === 'vi' ? 'vi-VN' : 'en-US';
 
   const renderFooter = () => {
     if (!booking) return null;
+    if (booking.status === 'PENDING') {
+      // Unpaid: let the tourist resume checkout. Paid: the money is in escrow while the guide decides.
+      const unpaid = booking.paymentStatus !== 'HELD';
+      return (
+        <View
+          className="px-screen-x py-3.5 gap-2.5"
+          style={{
+            backgroundColor: palette.surface,
+            borderTopWidth: 1,
+            borderTopColor: palette.border,
+          }}
+        >
+          {unpaid ? (
+            <Button
+              variant="primary"
+              size="lg"
+              leftIcon={CreditCard}
+              onPress={() => router.push(`/(tourist)/booking/payment?bookingId=${booking._id}`)}
+            >
+              {t('touristBooking_payNow')}
+            </Button>
+          ) : (
+            <Text style={[typography.caption, { color: palette.mutedForeground, textAlign: 'center' }]}>
+              {t('touristBooking_heldWaiting')}
+            </Text>
+          )}
+          <Button
+            variant="secondary"
+            size="md"
+            loading={acting}
+            disabled={acting}
+            onPress={handleOpenCancel}
+            textClassName="text-danger"
+          >
+            {t('touristBooking_cancelBooking')}
+          </Button>
+        </View>
+      );
+    }
+
     if (booking.status === 'CONFIRMED') {
       return (
         <View
@@ -108,7 +169,7 @@ export default function TouristBookingDetailScreen() {
             leftIcon={MessageSquare}
             onPress={() => router.push(`/(tourist)/chat/${booking._id}`)}
           >
-            Chat with Guide
+            {t('touristBooking_chatWithGuide')}
           </Button>
           <Button
             variant="secondary"
@@ -118,7 +179,7 @@ export default function TouristBookingDetailScreen() {
             onPress={handleOpenCancel}
             textClassName="text-danger"
           >
-            Cancel Booking
+            {t('touristBooking_cancelBooking')}
           </Button>
         </View>
       );
@@ -140,7 +201,7 @@ export default function TouristBookingDetailScreen() {
             leftIcon={Star}
             onPress={() => router.push(`/(tourist)/review/${booking._id}`)}
           >
-            Write Review
+            {t('touristBooking_writeReview')}
           </Button>
         </View>
       );
@@ -160,10 +221,10 @@ export default function TouristBookingDetailScreen() {
       edges={['top', 'bottom', 'left', 'right']}
       header={
         <GlassHeader
-          onBack={() => router.back()}
-          title="Booking Detail"
+          onBack={() => goBack('/(tourist)/history')}
+          title={t('touristBooking_detailTitle')}
           rightSlot={
-            booking ? <Badge label={booking.status} tone={tone} dot size="md" /> : undefined
+            booking ? <Badge label={statusLabel(booking.status)} tone={tone} dot size="md" /> : undefined
           }
         />
       }
@@ -179,9 +240,9 @@ export default function TouristBookingDetailScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load booking"
-            description="Unable to fetch booking details right now."
-            actionLabel="Retry"
+            title={t('touristBooking_loadErrorTitle')}
+            description={t('touristBooking_loadErrorDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadBooking();
@@ -194,18 +255,18 @@ export default function TouristBookingDetailScreen() {
           <AnimatedEntry index={0}>
             <Card variant="raised" padding="lg" className="gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Guide Information
+                {t('touristBooking_guideInfo')}
               </Text>
               <View className="flex-row items-center gap-3">
                 <IconTile icon={UserIcon} tone="primary" size="lg" shape="round" />
                 <View className="flex-1">
                   <Text style={[typography.headline, { color: palette.foreground }]}>
-                    {guide?.fullName || 'Local Guide'}
+                    {guide?.fullName || t('touristBooking_localGuide')}
                   </Text>
                   <View className="mt-1 flex-row items-center gap-1.5">
                     <Mail size={13} color={palette.subtle} strokeWidth={1.9} />
-                    <Text className="text-caption text-muted-foreground">
-                      {guide?.email || 'N/A'}
+                    <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+                      {guide?.email || t('touristBooking_notAvailable')}
                     </Text>
                   </View>
                 </View>
@@ -217,20 +278,41 @@ export default function TouristBookingDetailScreen() {
           <AnimatedEntry index={1}>
             <Card variant="raised" padding="lg" className="gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Tour Schedule & Location
+                {t('touristBooking_scheduleLocation')}
               </Text>
               <Divider />
               {[
-                { label: 'Date', value: new Date(booking.bookingDate).toLocaleDateString() },
-                { label: 'Time', value: `${booking.startTime} - ${booking.endTime}` },
-                { label: 'Duration', value: `${booking.totalHours} Hours` },
-                { label: 'Meeting Location', value: booking.locationId?.name || 'TBD' },
+                {
+                  label: t('touristBooking_date'),
+                  value: new Date(booking.bookingDate).toLocaleDateString(dateLocale),
+                },
+                { label: t('touristBooking_time'), value: `${booking.startTime} - ${booking.endTime}` },
+                {
+                  label: t('touristBooking_duration'),
+                  value: t('touristBooking_durationValue', { hours: booking.totalHours }),
+                },
+                {
+                  label: t('touristBooking_meetingLocation'),
+                  value: booking.locationId?.name || t('touristBooking_tbd'),
+                },
               ].map((row) => (
-                <View key={row.label} className="flex-row items-center justify-between gap-4 py-1">
-                  <Text className="text-callout text-muted-foreground">{row.label}</Text>
+                <View key={row.label} className="flex-row items-start justify-between gap-4 py-1">
                   <Text
-                    className="text-callout font-semibold text-foreground"
-                    style={typography.numeric}
+                    className="shrink-0"
+                    style={[typography.callout, { color: palette.mutedForeground }]}
+                  >
+                    {row.label}
+                  </Text>
+                  <Text
+                    className="flex-1 text-right"
+                    style={[
+                      typography.callout,
+                      typography.numeric,
+                      {
+                        fontFamily: typography.headline.fontFamily,
+                        color: palette.foreground,
+                      },
+                    ]}
                   >
                     {row.value}
                   </Text>
@@ -243,11 +325,11 @@ export default function TouristBookingDetailScreen() {
           <AnimatedEntry index={2}>
             <Card variant="raised" padding="lg" className="gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Payment Details
+                {t('touristBooking_paymentDetails')}
               </Text>
               <Divider />
               <View className="flex-row items-center justify-between py-1">
-                <Text className="text-callout text-muted-foreground">Total Paid</Text>
+                <Text style={[typography.callout, { color: palette.mutedForeground }]}>{t('touristBooking_totalPaid')}</Text>
                 <Text
                   style={[
                     typography.title2,
@@ -255,12 +337,14 @@ export default function TouristBookingDetailScreen() {
                     { color: palette.primaryRole },
                   ]}
                 >
-                  ${booking.totalAmount}
+                  {formatVND(booking.totalAmount)}
                 </Text>
               </View>
               <View className="flex-row items-center justify-between py-1">
-                <Text className="text-callout text-muted-foreground">Payment Status</Text>
-                <Badge label={booking.paymentStatus || 'PAID'} tone="success" size="sm" />
+                <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+                  {t('touristBooking_paymentStatus')}
+                </Text>
+                <Badge label={paymentLabel} tone="success" size="sm" />
               </View>
             </Card>
           </AnimatedEntry>
@@ -270,19 +354,19 @@ export default function TouristBookingDetailScreen() {
       {/* Cancel Reason Bottom Sheet (Cross-platform replacement for iOS-only Alert.prompt) */}
       <AppBottomSheet
         ref={cancelSheetRef}
-        title="Cancel Booking"
-        subtitle="Please provide a brief reason for cancelling this tour."
+        title={t('touristBooking_cancelBooking')}
+        subtitle={t('touristBooking_cancelSheetSubtitle')}
         snapPoints={['44%']}
       >
         <View className="gap-4 pt-2">
           <Input
-            label="Reason for cancellation"
+            label={t('touristBooking_cancelReasonLabel')}
             value={cancelReason}
             onChangeText={(val) => {
               setCancelReason(val);
               if (cancelError) setCancelError('');
             }}
-            placeholder="Schedule change, travel delay..."
+            placeholder={t('touristBooking_cancelReasonPlaceholder')}
             error={cancelError || undefined}
           />
           <View className="flex-row gap-3">
@@ -292,7 +376,7 @@ export default function TouristBookingDetailScreen() {
                 size="md"
                 onPress={() => cancelSheetRef.current?.dismiss()}
               >
-                Keep Booking
+                {t('touristBooking_keepBooking')}
               </Button>
             </View>
             <View className="flex-1">
@@ -303,7 +387,7 @@ export default function TouristBookingDetailScreen() {
                 disabled={acting}
                 onPress={handleConfirmCancel}
               >
-                Confirm Cancel
+                {t('touristBooking_confirmCancel')}
               </Button>
             </View>
           </View>

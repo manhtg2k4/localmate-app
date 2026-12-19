@@ -14,6 +14,20 @@ const connectDB = async () => {
       socketTimeoutMS: 45000
     });
     console.log(`✅ MongoDB connected successfully: host=${conn.connection.host}, db=${conn.connection.name}`);
+
+    // First run on an empty development database: load the demo accounts and sample data once.
+    // A database that already holds users is never touched.
+    if (process.env.NODE_ENV !== 'production') {
+      try {
+        const User = require('../models/User');
+        if ((await User.estimatedDocumentCount()) === 0) {
+          console.log('🌱 Database is empty, loading sample data (first run only)...');
+          await require('../seed').seedDatabase();
+        }
+      } catch (seedErr) {
+        console.warn('⚠️ Could not load sample data:', seedErr.message);
+      }
+    }
     return conn;
   } catch (error) {
     console.warn(`⚠️ Could not connect to primary MongoDB at ${targetUri} (${error.message})`);

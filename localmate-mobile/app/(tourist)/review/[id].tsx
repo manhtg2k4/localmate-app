@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Star, User as UserIcon } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { bookingService } from '../../../services/booking.service';
 import { reviewService } from '../../../services/review.service';
 import { typography, useAppTheme } from '../../../lib/theme';
@@ -18,9 +19,11 @@ import {
   SkeletonCard,
   SkeletonListItem,
 } from '../../../components/ui';
+import { goBack } from '../../../lib/navigation';
 
 export default function ReviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>(); // bookingId
+  const { t, language } = useLanguage();
   const { palette } = useAppTheme();
   const [booking, setBooking] = useState<any>(null);
   const [rating, setRating] = useState(5);
@@ -52,8 +55,8 @@ export default function ReviewScreen() {
 
   const handleSubmit = async () => {
     if (!comment.trim()) {
-      setCommentError('Please share a few words about your experience.');
-      Alert.alert('Validation Error', 'Please share a few words about your experience.');
+      setCommentError(t('touristBooking_errFeedbackRequired'));
+      Alert.alert(t('touristBooking_validationError'), t('touristBooking_errFeedbackRequired'));
       return;
     }
 
@@ -65,11 +68,14 @@ export default function ReviewScreen() {
         rating,
         comment,
       });
-      Alert.alert('Thank You!', 'Your review has been submitted.', [
-        { text: 'OK', onPress: () => router.replace('/(tourist)/history') },
+      Alert.alert(t('touristBooking_thankYou'), t('touristBooking_reviewSubmitted'), [
+        { text: t('common_ok'), onPress: () => router.replace('/(tourist)/history') },
       ]);
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to submit review.');
+      Alert.alert(
+        t('common_error'),
+        err.response?.data?.message || t('touristBooking_errReviewFailed'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -80,7 +86,7 @@ export default function ReviewScreen() {
       scroll
       keyboardAvoiding
       edges={['top', 'bottom', 'left', 'right']}
-      header={<GlassHeader onBack={() => router.back()} title="Write a Review" />}
+      header={<GlassHeader onBack={() => goBack('/(tourist)')} title={t('touristBooking_reviewTitle')} />}
       footer={
         !loading && booking ? (
           <View
@@ -98,7 +104,7 @@ export default function ReviewScreen() {
               disabled={submitting}
               onPress={handleSubmit}
             >
-              Submit Review
+              {t('touristBooking_submitReview')}
             </Button>
           </View>
         ) : undefined
@@ -113,9 +119,9 @@ export default function ReviewScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load tour"
-            description="Unable to load booking information for review."
-            actionLabel="Retry"
+            title={t('touristBooking_reviewLoadErrorTitle')}
+            description={t('touristBooking_reviewLoadErrorDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadBooking();
@@ -130,13 +136,17 @@ export default function ReviewScreen() {
                 <IconTile icon={UserIcon} tone="primary" size="lg" shape="round" />
                 <View className="flex-1">
                   <Text style={[typography.headline, { color: palette.foreground }]}>
-                    {booking?.guideId?.userId?.fullName || 'Local Guide'}
+                    {booking?.guideId?.userId?.fullName || t('touristBooking_localGuide')}
                   </Text>
                   <Text
                     className="mt-0.5 text-caption text-muted-foreground"
                     style={typography.numeric}
                   >
-                    Tour date: {new Date(booking?.bookingDate).toLocaleDateString()}
+                    {t('touristBooking_tourDate', {
+                      date: new Date(booking?.bookingDate).toLocaleDateString(
+                        language === 'vi' ? 'vi-VN' : 'en-US',
+                      ),
+                    })}
                   </Text>
                 </View>
               </View>
@@ -146,7 +156,7 @@ export default function ReviewScreen() {
           <AnimatedEntry index={1}>
             <Card variant="raised" padding="lg" className="items-center gap-3">
               <Text style={[typography.headline, { color: palette.foreground }]}>
-                Rate Your Experience
+                {t('touristBooking_rateExperience')}
               </Text>
               <View className="flex-row items-center gap-2 py-1">
                 {[1, 2, 3, 4, 5].map((star) => {
@@ -156,7 +166,7 @@ export default function ReviewScreen() {
                       key={star}
                       onPress={() => setRating(star)}
                       haptic="selection"
-                      accessibilityLabel={`${star} stars`}
+                      accessibilityLabel={t('touristBooking_starsLabel', { count: star })}
                       className="h-11 w-11 items-center justify-center rounded-full"
                     >
                       <Star
@@ -176,7 +186,7 @@ export default function ReviewScreen() {
                   { color: palette.mutedForeground },
                 ]}
               >
-                {rating} out of 5 stars
+                {t('touristBooking_outOf5', { rating })}
               </Text>
             </Card>
           </AnimatedEntry>
@@ -184,13 +194,13 @@ export default function ReviewScreen() {
           <AnimatedEntry index={2}>
             <Card variant="raised" padding="lg">
               <Input
-                label="Your Feedback"
+                label={t('touristBooking_yourFeedback')}
                 value={comment}
                 onChangeText={(v) => {
                   setComment(v);
                   if (commentError) setCommentError('');
                 }}
-                placeholder="Tell us what you enjoyed or how the guide made your tour special..."
+                placeholder={t('touristBooking_feedbackPlaceholder')}
                 multiline
                 numberOfLines={5}
                 error={commentError || undefined}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, type ViewProps } from 'react-native';
 import { cn } from '../../lib/utils';
-import { useAppTheme } from '../../lib/theme';
+import { typography, useAppTheme } from '../../lib/theme';
 
 export interface DividerProps extends ViewProps {
   label?: string;
@@ -23,7 +23,7 @@ export function Divider({ label, inset = false, className, style, ...rest }: Div
         style={style}
       >
         <View style={{ flex: 1, height: 1, backgroundColor: palette.border }} />
-        <Text className="font-medium text-caption text-subtle">{label}</Text>
+        <Text style={[typography.caption, { color: palette.subtle }]}>{label}</Text>
         <View style={{ flex: 1, height: 1, backgroundColor: palette.border }} />
       </View>
     );

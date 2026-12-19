@@ -1,11 +1,12 @@
-const { createPaymentIntent, handlePaymentSuccess } = require('../services/payment.service');
+const { createPaymentIntent, isPaymentIntentPaid, handlePaymentSuccess } = require('../services/payment.service');
 const Payment = require('../models/Payment');
 const Booking = require('../models/Booking');
 const ApiResponse = require('../utils/ApiResponse');
+const { emitBookingUpdated } = require('../utils/bookingEvents');
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 let stripe = null;
-if (stripeKey && !stripeKey.includes('xxxxxxxx')) {
+if (stripeKey && !/x{6,}|placeholder|your_/i.test(stripeKey)) {
   try {
     stripe = require('stripe')(stripeKey);
   } catch (e) {}
@@ -14,27 +15,32 @@ if (stripeKey && !stripeKey.includes('xxxxxxxx')) {
 exports.checkout = async (req, res, next) => {
   try {
     const { bookingId } = req.body;
+    // A booking can be paid while it waits for the guide or after the guide has accepted it.
     const booking = await Booking.findOne({
       _id: bookingId,
       touristId: req.user._id,
-      status: 'PENDING'
+      status: { $in: ['PENDING', 'CONFIRMED'] }
     });
 
-    if (!booking) return ApiResponse.notFound(res, 'Booking not found or not in pending state');
+    if (!booking) return ApiResponse.notFound(res, 'Booking not found or no longer payable');
+    const existing = await Payment.findOne({ bookingId: booking._id });
+    if (existing && existing.status !== 'PENDING') {
+      return ApiResponse.error(res, 'This booking has already been paid', 409);
+    }
 
     const { clientSecret, payment } = await createPaymentIntent(booking);
     return ApiResponse.success(res, {
       clientSecret,
       paymentId: payment._id,
       amount: booking.totalAmount,
-      currency: 'usd'
+      currency: 'vnd'
     });
   } catch (err) { next(err); }
 };
 
 exports.confirm = async (req, res, next) => {
   try {
-    const { bookingId, paymentIntentId } = req.body;
+    const { bookingId } = req.body;
     const booking = await Booking.findOne({
       _id: bookingId,
       touristId: req.user._id
@@ -42,7 +48,15 @@ exports.confirm = async (req, res, next) => {
 
     if (!booking) return ApiResponse.notFound(res, 'Booking not found');
 
-    const payment = await handlePaymentSuccess(paymentIntentId || bookingId);
+    // Look the payment up by the booking we just verified belongs to this tourist, and check with
+    // Stripe that it was really paid before holding it in escrow.
+    const pending = await Payment.findOne({ bookingId: booking._id });
+    if (!pending) return ApiResponse.notFound(res, 'Payment not found for this booking');
+    if (!(await isPaymentIntentPaid(pending))) {
+      return ApiResponse.error(res, 'Payment has not been completed', 402);
+    }
+    const payment = await handlePaymentSuccess(booking._id.toString());
+    await emitBookingUpdated(req, booking);
     return ApiResponse.success(res, { booking, payment }, 'Payment confirmed successfully');
   } catch (err) { next(err); }
 };

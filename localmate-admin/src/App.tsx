@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, App as AntApp } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import Login from './pages/Login';
 import Layout from './components/Layout';
@@ -11,9 +11,27 @@ import Bookings from './pages/Bookings';
 import Locations from './pages/Locations';
 import Reports from './pages/Reports';
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+function hasValidAdminSession(): boolean {
   const token = localStorage.getItem('accessToken');
-  return token ? <>{children}</> : <Navigate to="/login" />;
+  if (!token) return false;
+  try {
+    const rawUser = localStorage.getItem('user');
+    if (!rawUser) return false;
+    const parsed = JSON.parse(rawUser);
+    return parsed?.role === 'ADMIN';
+  } catch {
+    return false;
+  }
+}
+
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  if (!hasValidAdminSession()) {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('user');
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
 };
 
 export default function App() {
@@ -55,23 +73,25 @@ export default function App() {
         }
       }}
     >
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/" element={
-            <ProtectedRoute>
-              <Layout />
-            </ProtectedRoute>
-          }>
-            <Route index element={<Dashboard />} />
-            <Route path="guides" element={<GuideApproval />} />
-            <Route path="users" element={<Users />} />
-            <Route path="bookings" element={<Bookings />} />
-            <Route path="locations" element={<Locations />} />
-            <Route path="reports" element={<Reports />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <AntApp>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/" element={
+              <ProtectedRoute>
+                <Layout />
+              </ProtectedRoute>
+            }>
+              <Route index element={<Dashboard />} />
+              <Route path="guides" element={<GuideApproval />} />
+              <Route path="users" element={<Users />} />
+              <Route path="bookings" element={<Bookings />} />
+              <Route path="locations" element={<Locations />} />
+              <Route path="reports" element={<Reports />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </AntApp>
     </ConfigProvider>
   );
 }

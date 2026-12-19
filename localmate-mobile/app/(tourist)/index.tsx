@@ -19,6 +19,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { formatVND } from '../../lib/currency';
 import { locationService } from '../../services/location.service';
 import { guideService } from '../../services/guide.service';
 import { calculateDistance, DEFAULT_HANOI_COORDS, formatDistance } from '../../utils/geo';
@@ -65,6 +66,7 @@ const DestinationCard = memo(function DestinationCard({
   onPress: () => void;
 }) {
   const { palette, isDark } = useAppTheme();
+  const { t } = useLanguage();
 
   return (
     <Card
@@ -72,17 +74,17 @@ const DestinationCard = memo(function DestinationCard({
       padding="none"
       noShadow
       onPress={onPress}
-      className="w-[216px] mr-3"
+      containerClassName="w-[216px] mr-3"
       accessibilityLabel={item.name}
     >
-      <View className="relative">
+      <View className="relative overflow-hidden rounded-t-xl">
         <Image
           source={{ uri: item.images?.[0] || `https://picsum.photos/320/200?random=${item._id}` }}
           className="h-[132px] w-full"
           resizeMode="cover"
         />
         <View
-          className="absolute right-2.5 top-2.5 flex-row items-center gap-1 rounded-full px-2 py-1"
+          className="absolute right-2.5 top-2.5 flex-row items-center gap-1 rounded-full px-2.5 py-1"
           style={{
             backgroundColor: withAlpha(palette.neutral[950], isDark ? 0.72 : 0.64),
           }}
@@ -102,19 +104,25 @@ const DestinationCard = memo(function DestinationCard({
 
       <View className="p-3.5 gap-1.5">
         <Text
-          numberOfLines={1}
-          style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+          numberOfLines={2}
+          style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
         >
           {item.name}
         </Text>
         <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-1 flex-1">
+          <View className="flex-row items-center gap-1 flex-1 min-w-0">
             <MapPin size={13} color={palette.subtle} strokeWidth={1.9} />
-            <Text numberOfLines={1} className="text-caption text-muted-foreground flex-1">
+            <Text
+              numberOfLines={1}
+              className="flex-1"
+              style={[typography.caption, { color: palette.mutedForeground }]}
+            >
               {item.city}
             </Text>
           </View>
-          <Badge label={item.priceRange || 'Free'} tone="neutral" size="sm" />
+          <View className="shrink-0">
+            <Badge label={t(`authProfile_cost_${item.priceRange || 'FREE'}`)} tone="neutral" size="sm" />
+          </View>
         </View>
       </View>
     </Card>
@@ -141,7 +149,8 @@ const GuideListCard = memo(function GuideListCard({
   isLast: boolean;
 }) {
   const { palette, isDark } = useAppTheme();
-  const fullName = guide.userId?.fullName || 'Local Guide';
+  const { t } = useLanguage();
+  const fullName = guide.userId?.fullName || t('authProfile_localGuide');
   const avatarUri = guide.userId?.avatar || `https://i.pravatar.cc/150?u=${guide._id}`;
 
   return (
@@ -151,7 +160,7 @@ const GuideListCard = memo(function GuideListCard({
         scaleTo={0.985}
         haptic="light"
         accessibilityLabel={fullName}
-        className="p-4"
+        className="px-4 pt-4 pb-3"
       >
         <View className="flex-row items-center gap-3">
           <View className="relative">
@@ -175,16 +184,16 @@ const GuideListCard = memo(function GuideListCard({
             />
           </View>
 
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <View className="flex-row items-center justify-between gap-2">
               <Text
-                numberOfLines={1}
-                className="flex-1"
-                style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+                numberOfLines={2}
+                className="flex-1 min-w-0"
+                style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
               >
                 {fullName}
               </Text>
-              <View className="flex-row items-baseline">
+              <View className="shrink-0 flex-row items-baseline">
                 <Text
                   style={[
                     typography.headline,
@@ -192,9 +201,11 @@ const GuideListCard = memo(function GuideListCard({
                     { color: palette.primaryRole },
                   ]}
                 >
-                  ${guide.hourlyRate || 25}
+                  {formatVND(guide.hourlyRate || 60000)}
                 </Text>
-                <Text className="text-caption text-muted-foreground">{perHourLabel}</Text>
+                <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+                  {perHourLabel}
+                </Text>
               </View>
             </View>
 
@@ -211,34 +222,36 @@ const GuideListCard = memo(function GuideListCard({
                   {guide.ratingAvg?.toFixed(1) || '4.9'}
                 </Text>
               </View>
-              <Text className="text-caption text-subtle">·</Text>
+              <Text style={[typography.caption, { color: palette.subtle }]}>·</Text>
               <Text
-                className="text-caption text-muted-foreground"
-                style={typography.numeric}
+                style={[typography.caption, typography.numeric, { color: palette.mutedForeground }]}
               >
                 {guide.totalTours || 48} {toursLabel}
               </Text>
             </View>
           </View>
         </View>
+      </PressableScale>
 
-        <View className="mt-3 flex-row items-center justify-between gap-2">
-          <View className="flex-row flex-wrap items-center gap-1.5 flex-1">
+      {/* Kept outside the card's pressable: a button nested in a button is invalid on web. */}
+      <View className="px-4 pb-4 flex-row items-center justify-between gap-2">
+          <View className="flex-row flex-wrap items-center gap-1.5 flex-1 min-w-0">
             <Badge label={distanceLabel} tone="primary" icon={Navigation} dot size="sm" />
             {guide.languages?.slice(0, 2).map((lang: string) => (
               <Badge key={lang} label={lang} tone="neutral" icon={Languages} size="sm" />
             ))}
           </View>
-          <Button
-            variant="primary"
-            size="sm"
-            fullWidth={false}
-            onPress={onPressBook}
-          >
-            {bookLabel}
-          </Button>
-        </View>
-      </PressableScale>
+          <View className="shrink-0">
+            <Button
+              variant="primary"
+              size="sm"
+              fullWidth={false}
+              onPress={onPressBook}
+            >
+              {bookLabel}
+            </Button>
+          </View>
+      </View>
       {!isLast ? <Divider inset /> : null}
     </View>
   );
@@ -356,7 +369,7 @@ export default function HomeScreen() {
       {/* Top Greeting & Avatar Header */}
       <AnimatedEntry index={0} className="px-screen-x pt-2 pb-4">
         <View className="flex-row items-center justify-between gap-3">
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <View className="flex-row items-center gap-1.5">
               <MapPin size={14} color={palette.primaryRole} strokeWidth={2.1} />
               <Text numberOfLines={1} style={[typo.overline, { color: palette.primaryRole }]}>
@@ -364,7 +377,7 @@ export default function HomeScreen() {
               </Text>
             </View>
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               className="mt-1"
               style={[typo.title2, { color: palette.foreground }]}
             >
@@ -376,7 +389,7 @@ export default function HomeScreen() {
             onPress={() => router.push('/(tourist)/profile')}
             haptic="light"
             accessibilityLabel={t('navProfile')}
-            className="h-11 w-11 items-center justify-center rounded-full"
+            className="h-11 w-11 shrink-0 items-center justify-center rounded-full"
             style={{
               backgroundColor: palette.surfaceRaised,
               borderWidth: 1,
@@ -400,13 +413,13 @@ export default function HomeScreen() {
           subtitle={t('aiDesc')}
           ctaLabel={t('getRecommendations')}
           ctaIcon={Sparkles}
-          onCtaPress={() => router.push('/(tourist)/ai-recommend')}
+          onCtaPress={() => router.push('/(tourist)/ai-places')}
         >
           <PressableScale
             onPress={() => router.push('/(tourist)/locations')}
             haptic="light"
             accessibilityLabel={t('searchPlaceholder')}
-            className="flex-row items-center gap-2.5 rounded-control px-3.5 h-12"
+            className="flex-row items-center gap-2.5 rounded-control px-3.5 min-h-[48px] py-2"
             style={{
               backgroundColor: withAlpha(palette.onHero, 0.16),
               borderWidth: 1,
@@ -459,13 +472,13 @@ export default function HomeScreen() {
             title={t('searchingGuides')}
             value={guides.length > 0 ? `${guides.length}+` : '24/7'}
             subtitle={t('radarSub')}
-            trend="GPS Live"
+            trend={t('authProfile_gpsLive')}
             trendTone="success"
             onPress={() => router.push('/(tourist)/matching')}
           >
             <View className="mt-1 flex-row items-center justify-between">
               <Text className="text-caption font-semibold text-primary">
-                {t('estArrival')}: 3 min
+                {t('estArrival')}: {t('authProfile_minValue', { count: 3 })}
               </Text>
               <Sparkline data={ACTIVITY_SPARKLINE} width={112} height={34} />
             </View>
@@ -475,7 +488,7 @@ export default function HomeScreen() {
             span="1x1"
             icon={walkingService.icon}
             iconTone={walkingService.tone}
-            label="City Walk"
+            label={t('authProfile_cityWalk')}
             title={walkingService.name}
             subtitle={t('popularDestinations')}
             onPress={() => handleServiceClick(walkingService)}
@@ -485,7 +498,7 @@ export default function HomeScreen() {
             span="1x1"
             icon={aiServiceItem.icon}
             iconTone={aiServiceItem.tone}
-            label="n8n Concierge"
+            label={t('authProfile_n8nConcierge')}
             title={aiServiceItem.name}
             subtitle={t('tagline')}
             onPress={() => handleServiceClick(aiServiceItem)}
@@ -499,8 +512,8 @@ export default function HomeScreen() {
             <EmptyState
               variant="error"
               title={t('error')}
-              description="Unable to load destinations and local guides right now."
-              actionLabel="Retry"
+              description={t('authProfile_homeLoadError')}
+              actionLabel={t('common_retry')}
               onActionPress={() => {
                 setLoading(true);
                 loadData();
@@ -578,7 +591,7 @@ export default function HomeScreen() {
                     guide={guide}
                     distanceLabel={getGuideDistance(idx + 1)}
                     toursLabel={t('tours')}
-                    perHourLabel={t('perHour')}
+                    perHourLabel={t('common_perHour')}
                     bookLabel={t('book')}
                     isLast={idx === guides.length - 1}
                     onPressGuide={() => router.push(`/(tourist)/guides/${guide._id}`)}

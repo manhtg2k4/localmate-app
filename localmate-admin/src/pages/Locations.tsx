@@ -1,37 +1,48 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Table, Button, Modal, Form, Input, Select, Space,
-  Tag, Typography, message, Card, Row, Col, Rate, Popconfirm
+  Tag, Typography, Card, Row, Col, Rate, Popconfirm, App
 } from 'antd';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined,
   EnvironmentOutlined, SearchOutlined, SyncOutlined
 } from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 
 const { Title, Text } = Typography;
 
 export default function Locations() {
+  const [searchParams] = useSearchParams();
   const [locations, setLocations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [form] = Form.useForm();
+  const { message } = App.useApp();
 
-  useEffect(() => { loadLocations(); }, []);
-
-  const loadLocations = async () => {
+  const loadLocations = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/locations?limit=100');
       setLocations(res.data.data || []);
-    } catch (err) {
-      message.error('Failed to load locations');
+    } catch {
+      message.error('Không thể tải danh sách địa điểm');
     } finally {
       setLoading(false);
     }
-  };
+  }, [message]);
+
+  useEffect(() => {
+    loadLocations();
+  }, [loadLocations]);
+
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) setSearch(q);
+  }, [searchParams]);
 
   const openCreate = () => {
     setEditing(null);
@@ -49,28 +60,39 @@ export default function Locations() {
   };
 
   const handleSave = async (values: any) => {
+    setSaving(true);
     try {
+      const payload = {
+        ...values,
+        name: values.name?.trim(),
+        city: values.city?.trim(),
+        district: values.district?.trim(),
+        address: values.address?.trim(),
+        description: values.description?.trim(),
+      };
       if (editing) {
-        await api.put(`/admin/locations/${editing._id}`, values);
-        message.success('Location updated successfully');
+        await api.put(`/admin/locations/${editing._id}`, payload);
+        message.success('Đã cập nhật địa điểm thành công');
       } else {
-        await api.post('/admin/locations', values);
-        message.success('New location created');
+        await api.post('/admin/locations', payload);
+        message.success('Đã thêm địa điểm mới thành công');
       }
       setModalOpen(false);
-      loadLocations();
-    } catch (err) {
-      message.error('Failed to save location');
+      await loadLocations();
+    } catch {
+      message.error('Lưu địa điểm thất bại');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
     try {
       await api.delete(`/admin/locations/${id}`);
-      message.success('Location deactivated');
+      message.success('Đã vô hiệu hóa địa điểm');
       loadLocations();
-    } catch (err) {
-      message.error('Failed to delete location');
+    } catch {
+      message.error('Xóa địa điểm thất bại');
     }
   };
 
@@ -83,7 +105,7 @@ export default function Locations() {
     {
       title: 'Tên địa điểm',
       key: 'name',
-      width: 250,
+      width: 260,
       render: (_: any, r: any) => (
         <Space style={{ whiteSpace: 'nowrap' }}>
           <div style={{
@@ -139,9 +161,9 @@ export default function Locations() {
         };
         const labels: Record<string, string> = {
           FREE: 'Miễn phí',
-          BUDGET: 'Tiết kiệm ($)',
-          MODERATE: 'Trung bình ($$)',
-          EXPENSIVE: 'Cao cấp ($$$)'
+          BUDGET: 'Tiết kiệm (₫)',
+          MODERATE: 'Trung bình (₫₫)',
+          EXPENSIVE: 'Cao cấp (₫₫₫)'
         };
         return <Tag color={colors[p] || 'default'} style={{ whiteSpace: 'nowrap' }}>{labels[p] || p}</Tag>;
       }
@@ -153,8 +175,8 @@ export default function Locations() {
       width: 110,
       render: (r: number) => (
         <Space size="small" style={{ whiteSpace: 'nowrap' }}>
-          <Rate disabled defaultValue={r} count={1} style={{ fontSize: 14, color: '#f59e0b' }} />
-          <Text strong style={{ fontSize: 13 }}>{r?.toFixed(1) || 'N/A'}</Text>
+          <Rate disabled value={r ? 1 : 0} count={1} style={{ fontSize: 14, color: '#f59e0b' }} />
+          <Text strong style={{ fontSize: 13 }}>{r ? r.toFixed(1) : 'Chưa có'}</Text>
         </Space>
       )
     },
@@ -194,6 +216,7 @@ export default function Locations() {
           >
             <Button
               danger
+              aria-label="Xóa địa điểm"
               icon={<DeleteOutlined />}
               size="small"
               style={{ borderRadius: 6 }}
@@ -210,7 +233,7 @@ export default function Locations() {
         <Row justify="space-between" align="middle" gutter={[16, 16]}>
           <Col xs={24} md={14}>
             <Title level={3} style={{ margin: '0 0 4px 0', fontWeight: 700 }}>
-              Danh mục địa điểm du lịch ({locations.length})
+              Danh mục địa điểm du lịch ({filteredLocations.length})
             </Title>
             <Text type="secondary">
               Quản lý danh lam thắng cảnh, di tích lịch sử và địa điểm ẩm thực dành cho tour du lịch.
@@ -223,6 +246,7 @@ export default function Locations() {
                 prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
+                allowClear
                 style={{ width: 220, borderRadius: 8 }}
               />
               <Button icon={<SyncOutlined spin={loading} />} onClick={loadLocations} style={{ borderRadius: 8 }}>
@@ -254,15 +278,17 @@ export default function Locations() {
         onOk={() => form.submit()}
         okText="Lưu địa điểm"
         cancelText="Hủy"
+        confirmLoading={saving}
         width={620}
+        forceRender
       >
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ paddingTop: 12 }}>
-          <Form.Item name="name" label="Tên địa điểm" rules={[{ required: true, message: 'Vui lòng nhập tên địa điểm' }]}>
+          <Form.Item name="name" label="Tên địa điểm" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên địa điểm' }]}>
             <Input placeholder="Ví dụ: Vịnh Hạ Long, Phố cổ Hội An..." />
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="city" label="Tỉnh / Thành phố" rules={[{ required: true, message: 'Vui lòng nhập thành phố' }]}>
+              <Form.Item name="city" label="Tỉnh / Thành phố" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập thành phố' }]}>
                 <Input placeholder="Ví dụ: Hà Nội, Đà Nẵng..." />
               </Form.Item>
             </Col>
@@ -272,6 +298,10 @@ export default function Locations() {
               </Form.Item>
             </Col>
           </Row>
+
+          <Form.Item name="address" label="Địa chỉ cụ thể">
+            <Input placeholder="Ví dụ: Số 1 Đinh Tiên Hoàng, Hoàn Kiếm, Hà Nội" />
+          </Form.Item>
 
           <Row gutter={16}>
             <Col span={12}>
@@ -290,9 +320,9 @@ export default function Locations() {
               <Form.Item name="priceRange" label="Mức chi phí" rules={[{ required: true, message: 'Vui lòng chọn mức giá' }]}>
                 <Select placeholder="Chọn mức giá" options={[
                   { value: 'FREE', label: 'Miễn phí vé vào' },
-                  { value: 'BUDGET', label: 'Tiết kiệm ($)' },
-                  { value: 'MODERATE', label: 'Trung bình ($$)' },
-                  { value: 'EXPENSIVE', label: 'Cao cấp ($$$)' },
+                  { value: 'BUDGET', label: 'Tiết kiệm (₫)' },
+                  { value: 'MODERATE', label: 'Trung bình (₫₫)' },
+                  { value: 'EXPENSIVE', label: 'Cao cấp (₫₫₫)' },
                 ]} />
               </Form.Item>
             </Col>

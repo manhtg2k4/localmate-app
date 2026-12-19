@@ -7,6 +7,9 @@ module.exports = {
     './contexts/**/*.{js,jsx,ts,tsx}',
   ],
   presets: [require('nativewind/preset')],
+  corePlugins: {
+    fontWeight: false,
+  },
   theme: {
     extend: {
       colors: {
@@ -68,6 +71,7 @@ module.exports = {
       borderRadius: {
         sm: '10px',
         md: '14px',
+        control: '16px',
         lg: '20px',
         xl: '24px',
         '2xl': '28px',
@@ -80,20 +84,20 @@ module.exports = {
         18: '72px',
       },
       fontFamily: {
-        sans: ['PlusJakartaSans_400Regular', 'System'],
-        medium: ['PlusJakartaSans_500Medium', 'System'],
-        semibold: ['PlusJakartaSans_600SemiBold', 'System'],
-        bold: ['PlusJakartaSans_700Bold', 'System'],
+        sans: ['PlusJakartaSans_400Regular'],
+        medium: ['PlusJakartaSans_500Medium'],
+        semibold: ['PlusJakartaSans_600SemiBold'],
+        bold: ['PlusJakartaSans_700Bold'],
       },
       fontSize: {
-        display: ['34px', { lineHeight: '40px', letterSpacing: '-0.5px' }],
-        'title-1': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px' }],
-        'title-2': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px' }],
-        headline: ['17px', { lineHeight: '24px' }],
+        display: ['34px', { lineHeight: '42px', letterSpacing: '-0.5px' }],
+        'title-1': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px' }],
+        'title-2': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px' }],
+        headline: ['17px', { lineHeight: '25px' }],
         body: ['16px', { lineHeight: '24px' }],
         callout: ['15px', { lineHeight: '22px' }],
-        caption: ['13px', { lineHeight: '18px' }],
-        overline: ['11px', { lineHeight: '14px', letterSpacing: '0.8px' }],
+        caption: ['13px', { lineHeight: '19px' }],
+        overline: ['12px', { lineHeight: '17px', letterSpacing: '0.6px' }],
       },
     },
   },

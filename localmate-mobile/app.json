@@ -4,6 +4,7 @@
     "slug": "localmate",
     "version": "1.0.0",
     "scheme": "localmate",
+    "userInterfaceStyle": "automatic",
     "platforms": [
       "ios",
       "android",
@@ -27,7 +28,9 @@
         }
       ],
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      "@react-native-community/datetimepicker",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

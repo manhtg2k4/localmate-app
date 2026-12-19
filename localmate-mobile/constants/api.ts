@@ -10,7 +10,8 @@ const getHost = () => {
   return Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 };
 
-export const BASE_URL = `http://${getHost()}:8080/api/v1`;
+// EXPO_PUBLIC_API_URL overrides the backend address (used by the e2e tests to run on their own ports).
+export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || `http://${getHost()}:8080/api/v1`;
 
 export const ENDPOINTS = {
   // Auth

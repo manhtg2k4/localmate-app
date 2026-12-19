@@ -1,5 +1,9 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../global.css';
+import '../lib/nativewind-interop';
+import '../lib/webAlert';
+import { View } from 'react-native';
+import { rem } from 'nativewind';
 import { Stack } from 'expo-router';
 import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -17,18 +21,32 @@ import { SocketProvider } from '../contexts/SocketContext';
 import { NotificationProvider } from '../contexts/NotificationContext';
 import { LanguageProvider } from '../contexts/LanguageContext';
 import { darkTheme, theme } from '../constants/theme';
-import { useAppTheme } from '../lib/theme';
+import { darkPalette, lightPalette, useAppTheme } from '../lib/theme';
 import { StripeProvider } from '@stripe/stripe-react-native';
+
+// Match standard Tailwind 16px rem scale across NativeWind spacing/sizing tokens.
+rem.set(16);
 
 function RootProviders() {
   const { isDark } = useAppTheme();
 
-  useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
   });
+
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: isDark ? darkPalette.background : lightPalette.background,
+        }}
+      />
+    );
+  }
 
   return (
     <BottomSheetModalProvider>

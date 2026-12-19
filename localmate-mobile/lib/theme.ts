@@ -162,29 +162,76 @@ export const fontFamilies = {
   bold: 'PlusJakartaSans_700Bold',
 } as const;
 
+const androidTextBase = Platform.OS === 'android' ? { includeFontPadding: false } : {};
+
 export const typography = {
-  display: { fontSize: 34, lineHeight: 40, letterSpacing: -0.5, fontFamily: fontFamilies.bold },
-  title1: { fontSize: 28, lineHeight: 34, letterSpacing: -0.35, fontFamily: fontFamilies.bold },
-  title2: { fontSize: 22, lineHeight: 28, letterSpacing: -0.2, fontFamily: fontFamilies.bold },
-  headline: { fontSize: 17, lineHeight: 24, letterSpacing: 0, fontFamily: fontFamilies.semibold },
-  body: { fontSize: 16, lineHeight: 24, letterSpacing: 0, fontFamily: fontFamilies.regular },
-  callout: { fontSize: 15, lineHeight: 22, letterSpacing: 0, fontFamily: fontFamilies.medium },
-  caption: { fontSize: 13, lineHeight: 18, letterSpacing: 0, fontFamily: fontFamilies.medium },
+  display: {
+    fontSize: 34,
+    lineHeight: 42,
+    letterSpacing: -0.5,
+    fontFamily: fontFamilies.bold,
+    ...androidTextBase,
+  },
+  title1: {
+    fontSize: 28,
+    lineHeight: 36,
+    letterSpacing: -0.35,
+    fontFamily: fontFamilies.bold,
+    ...androidTextBase,
+  },
+  title2: {
+    fontSize: 22,
+    lineHeight: 30,
+    letterSpacing: -0.2,
+    fontFamily: fontFamilies.bold,
+    ...androidTextBase,
+  },
+  headline: {
+    fontSize: 17,
+    lineHeight: 25,
+    letterSpacing: 0,
+    fontFamily: fontFamilies.semibold,
+    ...androidTextBase,
+  },
+  body: {
+    fontSize: 16,
+    lineHeight: 24,
+    letterSpacing: 0,
+    fontFamily: fontFamilies.regular,
+    ...androidTextBase,
+  },
+  callout: {
+    fontSize: 15,
+    lineHeight: 22,
+    letterSpacing: 0,
+    fontFamily: fontFamilies.medium,
+    ...androidTextBase,
+  },
+  caption: {
+    fontSize: 13,
+    lineHeight: 19,
+    letterSpacing: 0,
+    fontFamily: fontFamilies.medium,
+    ...androidTextBase,
+  },
   overline: {
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 0.8,
+    fontSize: 12,
+    lineHeight: 17,
+    letterSpacing: 0.6,
     textTransform: 'uppercase' as const,
     fontFamily: fontFamilies.semibold,
+    ...androidTextBase,
   },
   numericLarge: {
     fontFamily: fontFamilies.bold,
     fontVariant: ['tabular-nums'] as ('tabular-nums')[],
     letterSpacing: -0.5,
+    ...androidTextBase,
   },
   numeric: {
     fontFamily: fontFamilies.bold,
     fontVariant: ['tabular-nums'] as ('tabular-nums')[],
+    ...androidTextBase,
   },
 } as const;
 

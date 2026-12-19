@@ -2,7 +2,7 @@ const GuideProfile = require('../models/GuideProfile');
 const User = require('../models/User');
 const { uploadImage } = require('../config/cloudinary');
 const ApiResponse = require('../utils/ApiResponse');
-const { getPagination } = require('../utils/helpers');
+const { getPagination, escapeRegex, parseCalendarDay } = require('../utils/helpers');
 
 exports.list = async (req, res, next) => {
   try {
@@ -10,8 +10,8 @@ exports.list = async (req, res, next) => {
     const { page, limit, skip } = getPagination(req.query);
 
     const filter = { isApproved: true };
-    if (city) filter.areas = { $in: [new RegExp(city, 'i')] };
-    if (language) filter.languages = { $in: [new RegExp(language, 'i')] };
+    if (city) filter.areas = { $in: [new RegExp(escapeRegex(city), 'i')] };
+    if (language) filter.languages = { $in: [new RegExp(escapeRegex(language), 'i')] };
     if (minRating) filter.ratingAvg = { $gte: parseFloat(minRating) };
     if (maxRate) filter.hourlyRate = { $lte: parseFloat(maxRate) };
 
@@ -69,14 +69,41 @@ exports.registerAsGuide = async (req, res, next) => {
     const existing = await GuideProfile.findOne({ userId: req.user._id });
     if (!existing) return ApiResponse.error(res, 'Guide profile not found', 404);
 
-    const { bio, languages, hourlyRate, dailyRate, areas, yearsExperience } = req.body;
-    const idCardImages = req.files?.map(f => f.path) || [];
+    // Multipart forms send arrays as JSON text or comma-separated values.
+    const toList = (v) => {
+      if (Array.isArray(v)) return v;
+      if (!v) return undefined;
+      try { const parsed = JSON.parse(v); if (Array.isArray(parsed)) return parsed; } catch { /* plain text */ }
+      return String(v).split(',').map(s => s.trim()).filter(Boolean);
+    };
+    const { bio, hourlyRate, dailyRate, yearsExperience } = req.body;
+    const languages = toList(req.body.languages);
+    const areas = toList(req.body.areas);
 
-    const guide = await GuideProfile.findOneAndUpdate(
-      { userId: req.user._id },
-      { $set: { bio, languages, hourlyRate, dailyRate, areas, yearsExperience, idCardImages } },
-      { new: true }
+    // Rates must be real, non-negative numbers when given.
+    for (const value of [hourlyRate, dailyRate, yearsExperience]) {
+      if (value !== undefined && value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
+        return ApiResponse.error(res, 'Rates and years of experience must be numbers of zero or more', 400);
+      }
+    }
+
+    if (!req.files?.length && !existing.idCardImages?.length) {
+      return ApiResponse.error(res, 'Please upload at least one identity document', 400);
+    }
+    const base = `${req.protocol}://${req.get('host')}`;
+    const uploaded = await Promise.all(
+      (req.files || []).map(f => uploadImage(f.path, 'localmate/guide-documents', base))
     );
+
+    const update = { bio, languages, hourlyRate, dailyRate, areas, yearsExperience };
+    Object.keys(update).forEach(k => update[k] === undefined && delete update[k]);
+    const ops = { $set: update };
+    if (uploaded.length) {
+      update.idCardImages = uploaded;
+      ops.$unset = { rejectionReason: 1 }; // a new submission clears the previous rejection
+    }
+
+    const guide = await GuideProfile.findOneAndUpdate({ userId: req.user._id }, ops, { new: true });
 
     return ApiResponse.success(res, guide, 'Registration submitted for approval');
   } catch (err) { next(err); }
@@ -88,13 +115,18 @@ exports.getSchedule = async (req, res, next) => {
     const guide = await GuideProfile.findById(req.params.id);
     if (!guide) return ApiResponse.notFound(res, 'Guide not found');
 
+    // Schedules are stored at 00:00 UTC of their day: query the whole month in UTC (first day inclusive, next month exclusive)
+    // so the last day of the month is not cut off by the server's time zone.
     const { month, year } = req.query;
-    const startDate = new Date(year || new Date().getFullYear(), (month || new Date().getMonth()) - 1, 1);
-    const endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
+    const now = new Date();
+    const y = parseInt(year, 10) || now.getUTCFullYear();
+    const m = (parseInt(month, 10) || now.getUTCMonth() + 1) - 1;
+    const startDate = new Date(Date.UTC(y, m, 1));
+    const endDate = new Date(Date.UTC(y, m + 1, 1));
 
     const schedules = await GuideSchedule.find({
       guideId: guide._id,
-      date: { $gte: startDate, $lte: endDate }
+      date: { $gte: startDate, $lt: endDate }
     }).lean();
 
     return ApiResponse.success(res, schedules);
@@ -108,9 +140,15 @@ exports.updateSchedule = async (req, res, next) => {
     if (!guide) return ApiResponse.notFound(res, 'Guide not found');
 
     const { date, slots } = req.body;
+    // One record per guide per day, stored at 00:00 UTC of that day ("YYYY-MM-DD").
+    const day = parseCalendarDay(date);
+    if (!day) return ApiResponse.error(res, 'Invalid date', 400);
+    if (!Array.isArray(slots)) return ApiResponse.error(res, 'slots must be an array', 400);
+    const nextDay = new Date(day.getTime() + 24 * 60 * 60 * 1000);
+    await GuideSchedule.deleteMany({ guideId: guide._id, date: { $gte: day, $lt: nextDay, $ne: day } });
 
     const schedule = await GuideSchedule.findOneAndUpdate(
-      { guideId: guide._id, date: new Date(date) },
+      { guideId: guide._id, date: day },
       { $set: { slots } },
       { upsert: true, new: true }
     );

@@ -3,7 +3,9 @@ import { RefreshControl, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { CalendarCheck, Clock, User as UserIcon } from 'lucide-react-native';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { bookingService } from '../../../services/booking.service';
+import { formatVND, roundVND } from '../../../lib/currency';
 import { spacing, typography, useAppTheme } from '../../../lib/theme';
 import {
   Badge,
@@ -15,6 +17,7 @@ import {
   SkeletonListItem,
   type BadgeTone,
 } from '../../../components/ui';
+import { useBookingUpdates } from '../../../contexts/SocketContext';
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   PENDING: 'warning',
@@ -23,8 +26,16 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   CANCELLED: 'neutral',
 };
 
+// The tourist pays basePrice; the platform keeps platformFee (25%) and the guide earns the rest.
+function guideEarning(b: any): number {
+  const price = Number(b?.basePrice ?? b?.totalAmount ?? 0);
+  const fee = Number(b?.platformFee ?? price * 0.25);
+  return roundVND(price - fee);
+}
+
 const GuideBookingCard = memo(function GuideBookingCard({ item }: { item: any }) {
   const { palette } = useAppTheme();
+  const { t, language } = useLanguage();
   const tone = STATUS_TONE[item.status] || 'neutral';
 
   return (
@@ -35,26 +46,26 @@ const GuideBookingCard = memo(function GuideBookingCard({ item }: { item: any })
       onPress={() => router.push(`/(guide)/bookings/${item._id}`)}
     >
       <View className="flex-row items-center justify-between gap-3">
-        <View className="flex-row items-center gap-3 flex-1">
+        <View className="flex-row items-center gap-3 flex-1 min-w-0">
           <IconTile icon={UserIcon} tone="primary" size="md" shape="round" />
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <Text
-              numberOfLines={1}
-              style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+              numberOfLines={2}
+              style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
             >
-              {item.touristId?.fullName || 'Tourist'}
+              {item.touristId?.fullName || t('guideBooking_tourist')}
             </Text>
             <View className="mt-0.5 flex-row items-center gap-1.5">
               <Clock size={12} color={palette.subtle} strokeWidth={1.9} />
-              <Text className="text-caption text-muted-foreground" style={typography.numeric}>
-                {new Date(item.bookingDate).toLocaleDateString()} · {item.startTime}-{item.endTime}
+              <Text style={[typography.caption, typography.numeric, { color: palette.mutedForeground }]}>
+                {new Date(item.bookingDate).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')} · {item.startTime}-{item.endTime}
               </Text>
             </View>
           </View>
         </View>
 
-        <View className="items-end gap-1.5">
-          <Badge label={item.status} tone={tone} dot size="sm" />
+        <View className="shrink-0 items-end gap-1.5">
+          <Badge label={t(`status_${item.status}`)} tone={tone} dot size="sm" />
           <Text
             style={[
               typography.headline,
@@ -62,7 +73,7 @@ const GuideBookingCard = memo(function GuideBookingCard({ item }: { item: any })
               { color: palette.primaryRole },
             ]}
           >
-            ${item.totalAmount}
+            {formatVND(guideEarning(item))}
           </Text>
         </View>
       </View>
@@ -72,6 +83,7 @@ const GuideBookingCard = memo(function GuideBookingCard({ item }: { item: any })
 
 export default function GuideBookingsScreen() {
   const { palette } = useAppTheme();
+  const { t } = useLanguage();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -95,10 +107,13 @@ export default function GuideBookingsScreen() {
     Promise.resolve().then(() => void loadBookings());
   }, [loadBookings]);
 
+  // Live: refresh when the other party confirms / rejects / cancels / completes (or a new request arrives).
+  useBookingUpdates(() => void loadBookings());
+
   return (
     <Screen
       hasTabBar
-      header={<GlassHeader title="My Bookings" />}
+      header={<GlassHeader title={t('guideBooking_myBookings')} />}
     >
       {loading ? (
         <View className="px-screen-x pt-4 gap-3">
@@ -110,9 +125,9 @@ export default function GuideBookingsScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load bookings"
-            description="Unable to reach booking server. Please retry."
-            actionLabel="Retry"
+            title={t('guideBooking_loadBookingsFailed')}
+            description={t('guideBooking_loadBookingsFailedDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadBookings();
@@ -143,8 +158,8 @@ export default function GuideBookingsScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={CalendarCheck}
-              title="No Bookings Yet"
-              description="Incoming tourist booking requests and confirmed tours will show up here."
+              title={t('guideBooking_noBookings')}
+              description={t('guideBooking_noBookingsDesc')}
             />
           }
           renderItem={({ item }) => <GuideBookingCard item={item} />}

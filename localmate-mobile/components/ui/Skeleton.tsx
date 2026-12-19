@@ -124,7 +124,7 @@ export function SkeletonCard({ height = 164 }: { height?: number }) {
   const { palette } = useAppTheme();
   return (
     <View
-      className="overflow-hidden rounded-xl p-4 gap-3"
+      className="rounded-xl p-4 gap-3"
       style={{
         backgroundColor: palette.surfaceRaised,
         borderWidth: 1,

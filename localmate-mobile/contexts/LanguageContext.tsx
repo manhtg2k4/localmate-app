@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { translations, Language } from '../constants/translations';
+import { translations, Language, TranslationKey } from '../constants/translations';
 
 interface LanguageContextType {
   language: Language;
   setLanguage: (lang: Language) => Promise<void>;
-  t: (key: keyof typeof translations['en']) => string;
+  /** Translate a key. Placeholders like {count} are replaced from `params`. */
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
@@ -39,9 +40,11 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const t = (key: keyof typeof translations['en']): string => {
-    const langDict = translations[language] || translations['vi'];
-    return langDict[key] || translations['en'][key] || key;
+  const t = (key: TranslationKey, params?: Record<string, string | number>): string => {
+    const langDict = (translations[language] || translations['vi']) as Record<string, string>;
+    const raw = langDict[key] || (translations['en'] as Record<string, string>)[key] || key;
+    if (!params) return raw;
+    return raw.replace(/\{(\w+)\}/g, (_, name) => (params[name] !== undefined ? String(params[name]) : `{${name}}`));
   };
 
   return (

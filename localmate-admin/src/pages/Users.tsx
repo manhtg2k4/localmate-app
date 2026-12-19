@@ -1,35 +1,57 @@
-import React, { useState, useEffect } from 'react';
-import { Table, Button, Tag, Input, Space, Modal, Typography, message, Select, Card, Avatar, Row, Col } from 'antd';
+import { useState, useEffect, useCallback } from 'react';
+import { Table, Button, Tag, Input, Space, Typography, Select, Card, Avatar, Row, Col, Tooltip, App } from 'antd';
 import { StopOutlined, SearchOutlined, CheckCircleOutlined, UserOutlined, TeamOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 
 const { Title, Text } = Typography;
-const { Search } = Input;
+
+function getCurrentAdmin(): Record<string, any> {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
 
 export default function Users() {
+  const [searchParams] = useSearchParams();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [role, setRole] = useState('');
   const [pagination, setPagination] = useState({ page: 1, total: 0 });
+  const { message, modal } = App.useApp();
 
-  useEffect(() => { loadUsers(); }, [search, role, pagination.page]);
+  const currentAdmin = getCurrentAdmin();
 
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/admin/users', { params: { search, role, page: pagination.page, limit: 10 } });
       setUsers(res.data.data || []);
       setPagination(prev => ({ ...prev, total: res.data.pagination?.total || 0 }));
-    } catch (err) {
-      message.error('Failed to load users');
+    } catch {
+      message.error('Không thể tải danh sách người dùng');
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, role, pagination.page, message]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null && q !== search) {
+      setSearch(q);
+      setPagination(prev => ({ ...prev, page: 1 }));
+    }
+  }, [searchParams, search]);
 
   const handleBlock = (userId: string, name: string) => {
-    Modal.confirm({
+    modal.confirm({
       title: `Khóa tài khoản "${name}"?`,
       content: 'Người dùng này sẽ không thể đăng nhập hoặc sử dụng dịch vụ của LocalMate.',
       okText: 'Xác nhận khóa',
@@ -40,7 +62,7 @@ export default function Users() {
           await api.put(`/admin/users/${userId}/block`);
           message.success(`Đã khóa tài khoản "${name}" thành công`);
           loadUsers();
-        } catch (err) {
+        } catch {
           message.error('Khóa tài khoản thất bại');
         }
       }
@@ -52,7 +74,7 @@ export default function Users() {
       await api.put(`/admin/users/${userId}/unblock`);
       message.success(`Đã mở khóa tài khoản "${name}" thành công`);
       loadUsers();
-    } catch (err) {
+    } catch {
       message.error('Mở khóa tài khoản thất bại');
     }
   };
@@ -64,7 +86,7 @@ export default function Users() {
       width: 240,
       render: (_: any, r: any) => (
         <Space size="middle" style={{ whiteSpace: 'nowrap' }}>
-          <Avatar style={{ background: r.role === 'ADMIN' ? '#8b5cf6' : r.role === 'GUIDE' ? '#10b981' : '#3b82f6', fontWeight: 600, flexShrink: 0 }}>
+          <Avatar src={r.avatarUrl} style={{ background: r.role === 'ADMIN' ? '#8b5cf6' : r.role === 'GUIDE' ? '#10b981' : '#3b82f6', fontWeight: 600, flexShrink: 0 }}>
             {r.fullName?.[0] || 'U'}
           </Avatar>
           <div>
@@ -118,8 +140,9 @@ export default function Users() {
       title: 'Thao tác',
       key: 'actions',
       width: 120,
-      render: (_: any, record: any) => (
-        record.isBlocked ? (
+      render: (_: any, record: any) => {
+        const isSelfAdmin = record._id === currentAdmin?._id || record.email === currentAdmin?.email || record.role === 'ADMIN';
+        return record.isBlocked ? (
           <Button
             type="primary"
             size="small"
@@ -129,17 +152,20 @@ export default function Users() {
             Mở khóa
           </Button>
         ) : (
-          <Button
-            danger
-            size="small"
-            icon={<StopOutlined />}
-            onClick={() => handleBlock(record._id, record.fullName)}
-            style={{ borderRadius: 6, whiteSpace: 'nowrap' }}
-          >
-            Khóa
-          </Button>
-        )
-      )
+          <Tooltip title={isSelfAdmin ? 'Không thể khóa tài khoản Quản trị viên' : undefined}>
+            <Button
+              danger
+              size="small"
+              icon={<StopOutlined />}
+              disabled={isSelfAdmin}
+              onClick={() => handleBlock(record._id, record.fullName)}
+              style={{ borderRadius: 6, whiteSpace: 'nowrap' }}
+            >
+              Khóa
+            </Button>
+          </Tooltip>
+        );
+      }
     }
   ];
 
@@ -157,19 +183,26 @@ export default function Users() {
           </Col>
           <Col xs={24} md={10} style={{ textAlign: 'right' }}>
             <Space size="middle" wrap>
-              <Search
+              <Input
                 placeholder="Tìm tên hoặc email..."
                 value={search}
-                onChange={e => setSearch(e.target.value)}
-                style={{ width: 220 }}
+                onChange={e => {
+                  setSearch(e.target.value);
+                  setPagination(prev => ({ ...prev, page: 1 }));
+                }}
+                allowClear
+                style={{ width: 220, borderRadius: 8 }}
                 prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               />
               <Select
-                value={role || 'Tất cả vai trò'}
-                onChange={v => setRole(v === 'Tất cả vai trò' ? '' : v)}
-                style={{ width: 150 }}
+                value={role || 'ALL'}
+                onChange={v => {
+                  setRole(v === 'ALL' ? '' : v);
+                  setPagination(prev => ({ ...prev, page: 1 }));
+                }}
+                style={{ width: 160 }}
                 options={[
-                  { value: 'Tất cả vai trò', label: 'Tất cả vai trò' },
+                  { value: 'ALL', label: 'Tất cả vai trò' },
                   { value: 'TOURIST', label: 'Khách du lịch' },
                   { value: 'GUIDE', label: 'Hướng dẫn viên' },
                   { value: 'ADMIN', label: 'Quản trị viên' }

@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CheckCircle2, Compass, Navigation, Star } from 'lucide-react-native';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { formatVND } from '../../lib/currency';
 import { guideService } from '../../services/guide.service';
 import { radius, typography, useAppTheme, withAlpha } from '../../lib/theme';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
@@ -22,6 +23,7 @@ import {
   IconTile,
   Screen,
 } from '../../components/ui';
+import { goBack } from '../../lib/navigation';
 
 export default function GrabMatchingScreen() {
   const { t } = useLanguage();
@@ -72,10 +74,10 @@ export default function GrabMatchingScreen() {
   return (
     <Screen
       edges={['top', 'bottom', 'left', 'right']}
-      header={<GlassHeader onBack={() => router.back()} title={t('searchingGuides')} />}
+      header={<GlassHeader onBack={() => goBack('/(tourist)')} title={t('searchingGuides')} />}
       footer={
         <View className="px-screen-x py-4">
-          <Button variant="secondary" size="lg" onPress={() => router.back()}>
+          <Button variant="secondary" size="lg" onPress={() => goBack('/(tourist)')}>
             {t('cancelSearch')}
           </Button>
         </View>
@@ -125,7 +127,7 @@ export default function GrabMatchingScreen() {
 
         <View className="mt-4">
           <Badge
-            label={`Searching time: ${seconds}s`}
+            label={t('authProfile_searchingTime', { seconds })}
             tone="primary"
             icon={Navigation}
             size="md"
@@ -157,8 +159,8 @@ export default function GrabMatchingScreen() {
                     >
                       {matchedGuide.ratingAvg?.toFixed(1) || '4.9'}
                     </Text>
-                    <Text className="text-caption text-muted-foreground">
-                      · {t('estArrival')}: 3 mins
+                    <Text style={[typography.caption, { color: palette.mutedForeground }]}>
+                      · {t('estArrival')}: {t('authProfile_minsValue', { count: 3 })}
                     </Text>
                   </View>
                 </View>
@@ -169,7 +171,7 @@ export default function GrabMatchingScreen() {
                     { color: palette.primaryRole },
                   ]}
                 >
-                  ${matchedGuide.hourlyRate || 25}/hr
+                  {formatVND(matchedGuide.hourlyRate || 60000)}{t('common_perHour')}
                 </Text>
               </View>
 
@@ -179,7 +181,7 @@ export default function GrabMatchingScreen() {
                   size="lg"
                   onPress={() => router.push(`/(tourist)/guides/${matchedGuide._id}` as any)}
                 >
-                  Confirm & Book Guide
+                  {t('authProfile_confirmBook')}
                 </Button>
               </View>
             </Card>

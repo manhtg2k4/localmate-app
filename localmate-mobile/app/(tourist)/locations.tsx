@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { MapPin, Search, Star } from 'lucide-react-native';
 import { locationService } from '../../services/location.service';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { spacing, typography, useAppTheme, withAlpha } from '../../lib/theme';
 import {
   Badge,
@@ -14,11 +15,16 @@ import {
   Screen,
   SkeletonCard,
 } from '../../components/ui';
+import { goBack } from '../../lib/navigation';
 
+// Values are sent to the API as-is; only the displayed label is translated.
 const CATEGORIES = ['All', 'Culture', 'Food', 'Nature', 'History', 'Nightlife'];
 
 const LocationListCard = memo(function LocationListCard({ item }: { item: any }) {
   const { palette, isDark } = useAppTheme();
+  const { t } = useLanguage();
+  const categoryKey = `touristDiscovery_cat_${String(item.category).toLowerCase()}`;
+  const categoryLabel = t(categoryKey) === categoryKey ? item.category : t(categoryKey);
 
   return (
     <Card
@@ -28,7 +34,7 @@ const LocationListCard = memo(function LocationListCard({ item }: { item: any })
       onPress={() => router.push(`/(tourist)/location/${item._id}`)}
       accessibilityLabel={item.name}
     >
-      <View className="relative">
+      <View className="relative overflow-hidden rounded-t-xl">
         <Image
           source={{ uri: item.images?.[0] || `https://picsum.photos/480/240?random=${item._id}` }}
           className="h-[168px] w-full"
@@ -54,27 +60,31 @@ const LocationListCard = memo(function LocationListCard({ item }: { item: any })
       </View>
 
       <View className="p-4 gap-1.5">
-        <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-row items-start justify-between gap-2">
           <Text
-            numberOfLines={1}
-            className="flex-1"
+            numberOfLines={2}
+            className="flex-1 min-w-0"
             style={[typography.headline, { color: palette.foreground }]}
           >
             {item.name}
           </Text>
-          {item.category ? <Badge label={item.category} tone="primary" size="sm" /> : null}
+          {item.category ? (
+            <View className="shrink-0">
+              <Badge label={categoryLabel} tone="primary" size="sm" />
+            </View>
+          ) : null}
         </View>
 
         <View className="flex-row items-center gap-1">
           <MapPin size={13} color={palette.subtle} strokeWidth={1.9} />
-          <Text className="text-caption text-muted-foreground">{item.city}</Text>
+          <Text style={[typography.caption, { color: palette.mutedForeground }]}>{item.city}</Text>
         </View>
 
         {item.description ? (
           <Text
             numberOfLines={2}
-            className="mt-1 text-callout text-muted-foreground"
-            style={{ fontSize: 14, lineHeight: 20 }}
+            className="mt-1"
+            style={[typography.callout, { fontSize: 14, lineHeight: 20, color: palette.mutedForeground }]}
           >
             {item.description}
           </Text>
@@ -86,6 +96,7 @@ const LocationListCard = memo(function LocationListCard({ item }: { item: any })
 
 export default function LocationsScreen() {
   const { palette } = useAppTheme();
+  const { t } = useLanguage();
   const [locations, setLocations] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
@@ -142,10 +153,10 @@ export default function LocationsScreen() {
     <Screen
       edges={['top', 'bottom', 'left', 'right']}
       header={
-        <GlassHeader onBack={() => router.back()} title="Popular Destinations">
+        <GlassHeader onBack={() => goBack('/(tourist)')} title={t('touristDiscovery_popularDestinations')}>
           <View className="gap-3">
             <Input
-              placeholder="Search places or cities..."
+              placeholder={t('touristDiscovery_searchPlaces')}
               value={search}
               onChangeText={setSearch}
               onSubmitEditing={handleSearch}
@@ -160,7 +171,7 @@ export default function LocationsScreen() {
               contentContainerStyle={{ gap: 8 }}
               renderItem={({ item }) => (
                 <Badge
-                  label={item}
+                  label={t(`touristDiscovery_cat_${item.toLowerCase()}`)}
                   selected={category === item}
                   onPress={() => handleCategoryChange(item)}
                   size="md"
@@ -180,9 +191,9 @@ export default function LocationsScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load destinations"
-            description="Check your network connection and try again."
-            actionLabel="Retry"
+            title={t('touristDiscovery_locationsLoadFailedTitle')}
+            description={t('touristDiscovery_locationsLoadFailedDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadLocations();
@@ -210,9 +221,9 @@ export default function LocationsScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={MapPin}
-              title="No Destinations Found"
-              description="Try another keyword or clear your category filter."
-              actionLabel="Reset Filters"
+              title={t('touristDiscovery_noDestinationsTitle')}
+              description={t('touristDiscovery_noDestinationsDesc')}
+              actionLabel={t('touristDiscovery_resetFilters')}
               onActionPress={() => {
                 setSearch('');
                 setLoading(true);

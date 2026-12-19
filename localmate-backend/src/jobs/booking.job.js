@@ -41,14 +41,14 @@ const autoRejectExpired = async () => {
 
 const releaseEscrowJob = async () => {
   try {
+    // Release the guide's share 48 hours after the tour was completed.
     const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
-    const payments = await Payment.find({
-      status: 'HELD',
-      paidAt: { $lt: cutoff }
-    }).populate({ path: 'bookingId', select: 'status' });
+    const payments = await Payment.find({ status: 'HELD' })
+      .populate({ path: 'bookingId', select: 'status completedAt' });
 
     for (const payment of payments) {
-      if (payment.bookingId?.status === 'COMPLETED') {
+      const b = payment.bookingId;
+      if (b?.status === 'COMPLETED' && b.completedAt && b.completedAt < cutoff) {
         await releaseEscrow(payment._id);
         console.log(`Released escrow for payment: ${payment._id}`);
       }

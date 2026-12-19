@@ -66,3 +66,8 @@ playwright-report/
 test-results/
 */test-results/
 
+
+# images stored locally when Cloudinary is not configured
+localmate-backend/uploads/
+
+.demo-logs/

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Layout as AntLayout, Menu, Button, Typography, Avatar, Space, Badge, Dropdown, Input, Tag } from 'antd';
+import { useState, useEffect, useCallback } from 'react';
+import { Layout as AntLayout, Menu, Button, Typography, Avatar, Space, Badge, Dropdown, Input, Tag, Modal, Descriptions } from 'antd';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   DashboardOutlined, UserOutlined, CalendarOutlined,
@@ -13,30 +13,60 @@ import api from '../services/api';
 const { Sider, Content, Header } = AntLayout;
 const { Title, Text } = Typography;
 
+function getStoredUser(): Record<string, any> {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
 export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  const [headerSearch, setHeaderSearch] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const user = getStoredUser();
+
+  const fetchPendingCount = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/guides/pending?limit=1');
+      setPendingCount(res.data.pagination?.total ?? res.data.data?.length ?? 0);
+    } catch {
+      // ignore background badge fetch failures
+    }
+  }, []);
 
   useEffect(() => {
     fetchPendingCount();
-  }, [location.pathname]);
+  }, [location.pathname, fetchPendingCount]);
 
-  const fetchPendingCount = async () => {
-    try {
-      const res = await api.get('/admin/guides/pending?limit=1');
-      setPendingCount(res.data.pagination?.total || res.data.data?.length || 0);
-    } catch (e) {
-      // ignore
-    }
-  };
+  useEffect(() => {
+    const handlePendingUpdated = () => {
+      fetchPendingCount();
+    };
+    window.addEventListener('localmate:pending-updated', handlePendingUpdated);
+    return () => window.removeEventListener('localmate:pending-updated', handlePendingUpdated);
+  }, [fetchPendingCount]);
 
   const handleLogout = () => {
     localStorage.clear();
     navigate('/login');
+  };
+
+  const handleGlobalSearch = (value: string) => {
+    const term = value.trim();
+    if (!term) return;
+    if (location.pathname === '/locations') {
+      navigate(`/locations?search=${encodeURIComponent(term)}`);
+    } else if (location.pathname === '/guides') {
+      navigate(`/guides?search=${encodeURIComponent(term)}`);
+    } else {
+      navigate(`/users?search=${encodeURIComponent(term)}`);
+    }
   };
 
   const menuItems = [
@@ -44,10 +74,11 @@ export default function Layout() {
     {
       key: '/guides',
       icon: (
-        <Badge count={pendingCount} overflowCount={99} offset={[10, 0]}>
+        <Badge count={pendingCount} overflowCount={99} size="small" offset={[0, 0]}>
           <CheckCircleOutlined style={{ fontSize: 18, color: pendingCount > 0 ? '#f59e0b' : undefined }} />
         </Badge>
       ),
+      // Small count anchored on the icon corner: the old [10, 0] offset pushed it over the label.
       label: 'Duyệt hướng dẫn viên'
     },
     { key: '/users', icon: <UserOutlined style={{ fontSize: 18 }} />, label: 'Người dùng' },
@@ -80,6 +111,7 @@ export default function Layout() {
         key: 'settings',
         icon: <SettingOutlined />,
         label: 'Cài đặt hệ thống',
+        onClick: () => setSettingsOpen(true)
       },
       { type: 'divider' as const },
       {
@@ -168,6 +200,7 @@ export default function Layout() {
           <Space size="middle">
             <Button
               type="text"
+              aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsed(!collapsed)}
               style={{ fontSize: 16 }}
@@ -181,6 +214,10 @@ export default function Layout() {
             <Input
               placeholder="Tìm kiếm HDV, tour, người dùng..."
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              value={headerSearch}
+              onChange={(e) => setHeaderSearch(e.target.value)}
+              onPressEnter={(e) => handleGlobalSearch((e.target as HTMLInputElement).value)}
+              allowClear
               style={{
                 width: 250,
                 borderRadius: 20,
@@ -193,6 +230,7 @@ export default function Layout() {
               <Button
                 type="text"
                 shape="circle"
+                aria-label="Hồ sơ chờ duyệt"
                 icon={<BellOutlined style={{ fontSize: 18 }} />}
                 onClick={() => navigate('/guides')}
               />
@@ -206,11 +244,11 @@ export default function Layout() {
                 }}>
                   {user?.fullName?.[0] || 'A'}
                 </Avatar>
-                <div style={{ display: 'none', md: 'block' } as any}>
+                <div className="header-user-info" style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
                   <Text strong style={{ fontSize: 14, color: '#0f172a', display: 'block', lineHeight: 1.2 }}>
                     {user?.fullName || 'Quản trị viên'}
                   </Text>
-                  <Text type="secondary" style={{ fontSize: 11 }}>Quản trị viên cấp cao</Text>
+                  <Text type="secondary" style={{ fontSize: 11, lineHeight: 1.3 }}>Quản trị viên cấp cao</Text>
                 </div>
               </Space>
             </Dropdown>
@@ -222,6 +260,24 @@ export default function Layout() {
           <Outlet />
         </Content>
       </AntLayout>
+
+      <Modal
+        title="Cài đặt & Thông tin Hệ thống"
+        open={settingsOpen}
+        onCancel={() => setSettingsOpen(false)}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setSettingsOpen(false)}>
+            Đóng
+          </Button>
+        ]}
+      >
+        <Descriptions bordered column={1} size="small" style={{ marginTop: 12 }}>
+          <Descriptions.Item label="Phiên bản Admin">LocalMate Admin v1.0</Descriptions.Item>
+          <Descriptions.Item label="Tài khoản đang đăng nhập">{user?.email || 'admin@localmate.com'}</Descriptions.Item>
+          <Descriptions.Item label="Địa chỉ máy chủ API">{import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1'}</Descriptions.Item>
+          <Descriptions.Item label="Hồ sơ HDV chờ duyệt">{pendingCount} hồ sơ</Descriptions.Item>
+        </Descriptions>
+      </Modal>
     </AntLayout>
   );
 }

@@ -12,7 +12,8 @@ flowchart LR
   e3 --> e4
   c -- "Không phản hồi 30 phút" --> f["Cron (5 phút/lần): tự động REJECTED<br/>và hoàn 100% nếu đã thanh toán"]
   d1 --> g["Diễn ra tour"]
-  g --> h["HDV bấm Hoàn thành: Booking = COMPLETED<br/>totalTours tăng 1, cộng tiền vào ví"]
-  h --> z(["Kết thúc"])
+  g --> h["HDV bấm Hoàn thành: Booking = COMPLETED<br/>totalTours tăng 1, phần của HDV vào số dư chờ"]
+  h --> h2["48 giờ sau (cron): Payment = RELEASED,<br/>chuyển sang số dư khả dụng"]
+  h2 --> z(["Kết thúc"])
   e4 --> z
   f --> z

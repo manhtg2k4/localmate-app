@@ -70,28 +70,38 @@ export function ListItem({
           ? <IconTile icon={icon} tone={danger ? 'danger' : iconTone} size="md" />
           : null}
 
-      <View className="flex-1">
+      <View className="flex-1 min-w-0">
         <Text
-          numberOfLines={1}
-          className="text-callout font-semibold"
-          style={{ color: resolvedTitleColor }}
+          numberOfLines={2}
+          style={[
+            typography.callout,
+            {
+              fontFamily: typography.headline.fontFamily,
+              color: resolvedTitleColor,
+            },
+          ]}
         >
           {title}
         </Text>
         {subtitle ? (
-          <Text numberOfLines={1} className="mt-0.5 text-caption text-muted-foreground">
+          <Text
+            numberOfLines={2}
+            className="mt-0.5"
+            style={[typography.caption, { color: palette.mutedForeground }]}
+          >
             {subtitle}
           </Text>
         ) : null}
       </View>
 
       {(value || rightSlot || showChevron) ? (
-        <View className="flex-row items-center gap-2">
+        <View className="shrink-0 flex-row items-center gap-2">
           {value ? (
             <Text
-              numberOfLines={1}
-              className={cn('text-callout', valueClassName)}
+              numberOfLines={2}
+              className={valueClassName}
               style={[
+                typography.callout,
                 typography.numeric,
                 { color: resolvedValueColor, textAlign: 'right' },
               ]}

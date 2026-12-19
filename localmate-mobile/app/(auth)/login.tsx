@@ -38,8 +38,8 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      setFormError('Please fill in all fields');
-      Alert.alert(t('error'), 'Please fill in all fields');
+      setFormError(t('authProfile_fillAllFields'));
+      Alert.alert(t('error'), t('authProfile_fillAllFields'));
       return;
     }
     setFormError('');
@@ -47,7 +47,7 @@ export default function LoginScreen() {
     try {
       await login(email.trim().toLowerCase(), password);
     } catch (err: any) {
-      Alert.alert('Login Failed', err.response?.data?.message || 'Invalid credentials');
+      Alert.alert(t('authProfile_loginFailed'), err.response?.data?.message || t('authProfile_invalidCredentials'));
     } finally {
       setLoading(false);
     }
@@ -61,7 +61,7 @@ export default function LoginScreen() {
     try {
       await login(e, p);
     } catch (err: any) {
-      Alert.alert('Login Failed', err.response?.data?.message || 'Invalid credentials');
+      Alert.alert(t('authProfile_loginFailed'), err.response?.data?.message || t('authProfile_invalidCredentials'));
     } finally {
       setLoading(false);
     }
@@ -69,13 +69,13 @@ export default function LoginScreen() {
 
   const handleSendResetPassword = () => {
     if (!resetEmail.trim()) {
-      setResetError('Please enter your registered email address.');
-      Alert.alert('Error', 'Please enter your registered email address.');
+      setResetError(t('authProfile_enterResetEmail'));
+      Alert.alert(t('common_error'), t('authProfile_enterResetEmail'));
       return;
     }
     setResetError('');
     forgotSheetRef.current?.dismiss();
-    Alert.alert('Password Reset Sent', `A reset password link has been sent to ${resetEmail}.`);
+    Alert.alert(t('authProfile_resetSentTitle'), t('authProfile_resetSentMsg', { email: resetEmail }));
     setResetEmail('');
   };
 
@@ -214,12 +214,20 @@ export default function LoginScreen() {
                 <View className="items-center gap-2 py-1">
                   <IconTile icon={UserIcon} tone="primary" size="md" shape="round" />
                   <Text
-                    numberOfLines={1}
-                    className="text-center text-callout font-semibold text-foreground"
+                    numberOfLines={2}
+                    className="text-center"
+                    style={[
+                      typography.callout,
+                      { fontFamily: typography.headline.fontFamily, color: palette.foreground },
+                    ]}
                   >
                     {stripLeadingEmoji(t('touristDemo'))}
                   </Text>
-                  <Text numberOfLines={1} className="text-center text-caption text-subtle">
+                  <Text
+                    numberOfLines={2}
+                    className="text-center"
+                    style={[typography.caption, { color: palette.subtle }]}
+                  >
                     {t('tapToSignIn')}
                   </Text>
                 </View>
@@ -236,12 +244,20 @@ export default function LoginScreen() {
                 <View className="items-center gap-2 py-1">
                   <IconTile icon={Briefcase} tone="accent" size="md" shape="round" />
                   <Text
-                    numberOfLines={1}
-                    className="text-center text-callout font-semibold text-foreground"
+                    numberOfLines={2}
+                    className="text-center"
+                    style={[
+                      typography.callout,
+                      { fontFamily: typography.headline.fontFamily, color: palette.foreground },
+                    ]}
                   >
                     {stripLeadingEmoji(t('guideDemo'))}
                   </Text>
-                  <Text numberOfLines={1} className="text-center text-caption text-subtle">
+                  <Text
+                    numberOfLines={2}
+                    className="text-center"
+                    style={[typography.caption, { color: palette.subtle }]}
+                  >
                     {t('tapToSignIn')}
                   </Text>
                 </View>
@@ -251,8 +267,10 @@ export default function LoginScreen() {
         </AnimatedEntry>
 
         {/* Register CTA */}
-        <AnimatedEntry index={4} className="mt-6 flex-row items-center justify-center gap-1">
-          <Text className="text-callout text-muted-foreground">{t('noAccount')}</Text>
+        <AnimatedEntry index={4} className="mt-6 flex-row flex-wrap items-center justify-center gap-1">
+          <Text style={[typography.callout, { color: palette.mutedForeground }]}>
+            {t('noAccount')}
+          </Text>
           <PressableScale
             onPress={() => router.push('/(auth)/register')}
             haptic="light"
@@ -266,13 +284,13 @@ export default function LoginScreen() {
       {/* Forgot Password Bottom Sheet */}
       <AppBottomSheet
         ref={forgotSheetRef}
-        title="Reset Password"
-        subtitle="Enter your email address and we will send you a password reset link."
+        title={t('authProfile_resetTitle')}
+        subtitle={t('authProfile_resetSubtitle')}
         snapPoints={['44%']}
       >
         <View className="gap-4 pt-2">
           <Input
-            label="Email Address"
+            label={t('emailLabel')}
             value={resetEmail}
             onChangeText={(val) => {
               setResetEmail(val);
@@ -295,7 +313,7 @@ export default function LoginScreen() {
             </View>
             <View className="flex-1">
               <Button variant="primary" size="md" onPress={handleSendResetPassword}>
-                Send Link
+                {t('authProfile_sendLink')}
               </Button>
             </View>
           </View>

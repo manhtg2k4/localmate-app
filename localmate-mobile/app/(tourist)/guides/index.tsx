@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { Compass, Languages, MapPin, Search, Star, User as UserIcon } from 'lucide-react-native';
 import { guideService } from '../../../services/guide.service';
+import { useLanguage } from '../../../contexts/LanguageContext';
+import { formatVND } from '../../../lib/currency';
 import { spacing, typography, useAppTheme } from '../../../lib/theme';
 import {
   Badge,
@@ -15,11 +17,13 @@ import {
   Screen,
   SkeletonListItem,
 } from '../../../components/ui';
+import { goBack } from '../../../lib/navigation';
 
 const SORT_OPTIONS = ['rating', 'price', 'tours'];
 
 const GuideRowCard = memo(function GuideRowCard({ guide }: { guide: any }) {
   const { palette } = useAppTheme();
+  const { t } = useLanguage();
 
   return (
     <Card
@@ -27,28 +31,32 @@ const GuideRowCard = memo(function GuideRowCard({ guide }: { guide: any }) {
       padding="md"
       noShadow
       onPress={() => router.push(`/(tourist)/guides/${guide._id}`)}
-      accessibilityLabel={guide.userId?.fullName || 'Guide'}
+      accessibilityLabel={guide.userId?.fullName || t('touristDiscovery_guide')}
     >
       <View className="flex-row items-start justify-between gap-3">
-        <View className="flex-row items-center gap-3 flex-1">
+        <View className="flex-row items-center gap-3 flex-1 min-w-0">
           <IconTile icon={UserIcon} tone="primary" size="lg" shape="round" />
-          <View className="flex-1">
+          <View className="flex-1 min-w-0">
             <Text
-              numberOfLines={1}
-              style={[typography.headline, { color: palette.foreground, fontSize: 16 }]}
+              numberOfLines={2}
+              style={[typography.headline, { color: palette.foreground, fontSize: 16, lineHeight: 22 }]}
             >
-              {guide.userId?.fullName || 'Guide'}
+              {guide.userId?.fullName || t('touristDiscovery_guide')}
             </Text>
             <View className="mt-0.5 flex-row items-center gap-1">
               <MapPin size={12} color={palette.subtle} strokeWidth={1.9} />
-              <Text numberOfLines={1} className="text-caption text-muted-foreground flex-1">
-                {guide.areas?.join(', ') || 'Vietnam'}
+              <Text
+                numberOfLines={1}
+                className="flex-1"
+                style={[typography.caption, { color: palette.mutedForeground }]}
+              >
+                {guide.areas?.join(', ') || t('touristDiscovery_vietnam')}
               </Text>
             </View>
           </View>
         </View>
 
-        <View className="items-end">
+        <View className="shrink-0 items-end">
           <Text
             style={[
               typography.headline,
@@ -56,17 +64,24 @@ const GuideRowCard = memo(function GuideRowCard({ guide }: { guide: any }) {
               { color: palette.primaryRole },
             ]}
           >
-            ${guide.hourlyRate}
+            {formatVND(guide.hourlyRate)}
           </Text>
-          <Text className="text-overline text-subtle">/hr</Text>
+          <Text
+            style={[
+              typography.overline,
+              { textTransform: 'none', letterSpacing: 0.2, color: palette.subtle },
+            ]}
+          >
+            {t('common_perHour')}
+          </Text>
         </View>
       </View>
 
       {guide.bio ? (
         <Text
           numberOfLines={2}
-          className="mt-2.5 text-callout text-muted-foreground"
-          style={{ fontSize: 14, lineHeight: 20 }}
+          className="mt-2.5"
+          style={[typography.callout, { fontSize: 14, lineHeight: 20, color: palette.mutedForeground }]}
         >
           {guide.bio}
         </Text>
@@ -79,7 +94,7 @@ const GuideRowCard = memo(function GuideRowCard({ guide }: { guide: any }) {
             {guide.ratingAvg?.toFixed(1) || '4.9'}
           </Text>
           <Text className="text-caption text-muted-foreground" style={typography.numeric}>
-            ({guide.totalReviews || 0} reviews)
+            {t('touristDiscovery_reviewsCount', { count: guide.totalReviews || 0 })}
           </Text>
         </View>
 
@@ -95,6 +110,7 @@ const GuideRowCard = memo(function GuideRowCard({ guide }: { guide: any }) {
 
 export default function SearchGuidesScreen() {
   const { palette } = useAppTheme();
+  const { t } = useLanguage();
   const [guides, setGuides] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -140,20 +156,20 @@ export default function SearchGuidesScreen() {
     <Screen
       edges={['top', 'bottom', 'left', 'right']}
       header={
-        <GlassHeader onBack={() => router.back()} title="Find Your Guide">
+        <GlassHeader onBack={() => goBack('/(tourist)')} title={t('touristDiscovery_findGuide')}>
           <View className="gap-3">
             <Input
-              placeholder="Search by city..."
+              placeholder={t('touristDiscovery_searchByCity')}
               value={filters.city}
               onChangeText={(city) => setFilters((prev) => ({ ...prev, city }))}
               leftIcon={Search}
             />
             <View className="flex-row items-center gap-2">
-              <Text className="text-caption font-medium text-muted-foreground">Sort:</Text>
+              <Text className="text-caption font-medium text-muted-foreground">{t('touristDiscovery_sortLabel')}</Text>
               {SORT_OPTIONS.map((opt) => (
                 <Badge
                   key={opt}
-                  label={opt}
+                  label={t(`touristDiscovery_sort_${opt}`)}
                   selected={filters.sortBy === opt}
                   onPress={() => handleSortChange(opt)}
                   size="md"
@@ -175,9 +191,9 @@ export default function SearchGuidesScreen() {
         <View className="flex-1 justify-center px-screen-x">
           <EmptyState
             variant="error"
-            title="Could not load guides"
-            description="Unable to reach guide directory. Please try again."
-            actionLabel="Retry"
+            title={t('touristDiscovery_guidesLoadFailedTitle')}
+            description={t('touristDiscovery_guidesLoadFailedDesc')}
+            actionLabel={t('common_retry')}
             onActionPress={() => {
               setLoading(true);
               void loadGuides();
@@ -205,9 +221,9 @@ export default function SearchGuidesScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={Compass}
-              title="No Local Guides Found"
-              description="Try searching a different city or clearing your search filter."
-              actionLabel="Show All"
+              title={t('touristDiscovery_noGuidesFoundTitle')}
+              description={t('touristDiscovery_noGuidesFoundDesc')}
+              actionLabel={t('touristDiscovery_showAll')}
               onActionPress={() => {
                 setLoading(true);
                 setFilters({ city: '', sortBy: 'rating' });

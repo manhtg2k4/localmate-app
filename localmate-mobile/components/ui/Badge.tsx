@@ -3,14 +3,14 @@ import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
-import { useAppTheme, withAlpha } from '../../lib/theme';
+import { fontFamilies, typography, useAppTheme, withAlpha } from '../../lib/theme';
 import { PressableScale } from './PressableScale';
 
 const badgeVariants = cva('flex-row items-center justify-center gap-1.5 self-start rounded-full', {
   variants: {
     size: {
-      sm: 'px-2.5 py-1',
-      md: 'px-3.5 py-1.5',
+      sm: 'min-h-[28px] px-3 py-1.5',
+      md: 'min-h-[34px] px-4 py-1.5',
     },
   },
   defaultVariants: {
@@ -87,6 +87,7 @@ export function Badge({
       className={cn(badgeVariants({ size }), className)}
       style={[
         {
+          maxWidth: '100%',
           backgroundColor: bg,
           borderColor,
           borderWidth: tone === 'outline' || selected ? 1 : 0,
@@ -106,13 +107,17 @@ export function Badge({
       ) : null}
       {Icon ? <Icon size={size === 'md' ? 15 : 13} color={fg} strokeWidth={2} /> : null}
       <Text
-        numberOfLines={1}
-        className={cn('font-semibold', size === 'md' ? 'text-caption' : 'text-overline')}
-        style={{
-          color: fg,
-          letterSpacing: size === 'sm' ? 0.3 : 0,
-          textTransform: 'none',
-        }}
+        numberOfLines={2}
+        className="shrink"
+        style={[
+          size === 'md' ? typography.caption : typography.overline,
+          {
+            fontFamily: fontFamilies.semibold,
+            color: fg,
+            letterSpacing: size === 'sm' ? 0.2 : 0,
+            textTransform: 'none',
+          },
+        ]}
       >
         {label}
       </Text>
@@ -127,6 +132,7 @@ export function Badge({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ selected }}
+        style={{ maxWidth: '100%', flexShrink: 1 }}
       >
         {content}
       </PressableScale>

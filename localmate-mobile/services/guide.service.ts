@@ -42,6 +42,24 @@ export const guideService = {
     return response.data.data;
   },
 
+  /** Submit the guide application with identity documents (multipart, field "documents"). */
+  async submitApplication(
+    fields: Record<string, string>,
+    documents: { uri: string; name: string; type: string; file?: Blob }[],
+  ) {
+    const form = new FormData();
+    Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+    documents.forEach((d) => {
+      // On the web the picker gives a real File; on iOS/Android React Native reads the uri.
+      form.append('documents', (d.file ?? { uri: d.uri, name: d.name, type: d.type }) as any, d.name);
+    });
+    const response = await api.post('/guides/me/register', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (data) => data,
+    });
+    return response.data.data;
+  },
+
   async getReviews(guideId: string, page = 1) {
     const response = await api.get(`${ENDPOINTS.REVIEWS}/guide/${guideId}`, {
       params: { page }

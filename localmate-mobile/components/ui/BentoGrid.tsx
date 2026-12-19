@@ -67,8 +67,8 @@ export function BentoTile({
 
   const isFullWidth = span === '2x1' || span === '2x2';
   const isTall = span === '1x2' || span === '2x2';
-  const widthStyle: ViewStyle = isFullWidth ? { width: '100%' } : { width: '48.3%' };
-  const minHeight = isTall ? 212 : isFullWidth ? 124 : 116;
+  const widthStyle: ViewStyle = isFullWidth ? { width: '100%' } : { width: '48%' };
+  const minHeight = isTall ? 216 : isFullWidth ? 128 : 124;
 
   return (
     <View style={[widthStyle, style]}>
@@ -81,21 +81,29 @@ export function BentoTile({
         style={{ minHeight }}
       >
         {(icon || trend || label || title) ? (
-          <View className="flex-row items-start justify-between gap-2">
-            <View className="flex-1">
-              {icon ? <IconTile icon={icon} tone={iconTone} size="md" className="mb-2.5" /> : null}
-              {label ? (
-                <Text className="text-caption font-medium text-muted-foreground" numberOfLines={1}>
-                  {label}
-                </Text>
-              ) : null}
-              {title ? (
-                <Text className="text-headline font-semibold text-foreground" numberOfLines={1}>
-                  {title}
-                </Text>
-              ) : null}
-            </View>
-            {trend ? <Badge label={trend} tone={trendTone} size="sm" /> : null}
+          <View className="gap-1.5">
+            {(icon || trend) ? (
+              <View className="flex-row items-center justify-between gap-2">
+                {icon ? <IconTile icon={icon} tone={iconTone} size="md" /> : <View />}
+                {trend ? <Badge label={trend} tone={trendTone} size="sm" /> : null}
+              </View>
+            ) : null}
+            {label ? (
+              <Text
+                style={[typography.caption, { color: palette.mutedForeground }]}
+                numberOfLines={2}
+              >
+                {label}
+              </Text>
+            ) : null}
+            {title ? (
+              <Text
+                style={[typography.headline, { color: palette.foreground }]}
+                numberOfLines={2}
+              >
+                {title}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -112,7 +120,11 @@ export function BentoTile({
               {value}
             </Text>
             {subtitle ? (
-              <Text className="mt-0.5 text-caption text-subtle" numberOfLines={1}>
+              <Text
+                className="mt-0.5"
+                style={[typography.caption, { color: palette.subtle }]}
+                numberOfLines={2}
+              >
                 {subtitle}
               </Text>
             ) : null}

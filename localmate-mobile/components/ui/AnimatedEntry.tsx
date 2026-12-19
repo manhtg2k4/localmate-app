@@ -6,8 +6,12 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { cssInterop } from 'nativewind';
 import { motion } from '../../lib/theme';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
+
+// Register Reanimated's Animated.View with NativeWind so `className` is applied.
+cssInterop(Animated.View, { className: 'style' });
 
 export interface AnimatedEntryProps {
   children: React.ReactNode;
